@@ -18,7 +18,6 @@ class MainWindow(QMainWindow):
         self.session_manager = DeviceSessionManager()
 
         self.ble_scanner_window = BLEScannerWidget()
-        self.wss_scanner_window = WSScannerWidget()
 
         self.device_page = DevicePage(session_manager=self.session_manager, ble_scanner_window=self.ble_scanner_window)
 

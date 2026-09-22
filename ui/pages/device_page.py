@@ -76,7 +76,7 @@ class DeviceButton(QPushButton):
         connection_types = session.connection_types
         if "BLE" in connection_types:
             transport = "BLE"
-            address = session.ble_address or "
+            address = session.ble_address or ""
         elif "WSS" in connection_types:
             transport = "WSS"
             address = session.wss_address or ""

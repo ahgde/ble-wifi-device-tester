@@ -163,7 +163,6 @@ class BLEScannerWidget(QWidget):
 
                     await asyncio.gather(
                         ble_scan(on_scan, sleep_time=3),
-                        wss_scan(on_scan, sleep_time=3),
                         return_exceptions=True
                         )
                 except asyncio.CancelledError:
