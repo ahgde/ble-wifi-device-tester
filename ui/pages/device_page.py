@@ -1,0 +1,318 @@
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from api.device_session import DeviceSession
+
+
+class DeviceButton(QPushButton):
+    def __init__(self, session: DeviceSession, parent=None):
+        super().__init__(parent)
+
+        self.device_id = session.session_id
+
+        self.setObjectName("connectedDeviceButton")
+        self.setProperty("active", False)
+        self.setMinimumHeight(110)
+        self.setMaximumHeight(120)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 10, 16, 10)
+        layout.setSpacing(6)
+
+        top_layout = QHBoxLayout()
+        top_layout.setContentsMargins(0, 0, 0, 0)
+        top_layout.setSpacing(8)
+
+        self.name_label = QLabel()
+        self.name_label.setObjectName("connectedDeviceName")
+        self.name_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        self.transport_button = QPushButton()
+        self.transport_button.setObjectName("transportBadge")
+        self.transport_button.setEnabled(False)
+        self.transport_button.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        top_layout.addWidget(self.name_label, 1)
+        top_layout.addWidget(self.transport_button)
+
+        bottom_layout = QHBoxLayout()
+        bottom_layout.setContentsMargins(0, 0, 0, 0)
+        bottom_layout.setSpacing(8)
+
+        self.battery_label = QLabel()
+        self.battery_label.setObjectName("deviceInfoLabel")
+        self.battery_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        self.address_label = QLabel()
+        self.address_label.setObjectName("deviceInfoLabel")
+        self.address_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.address_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        self.state_button = QPushButton()
+        self.state_button.setObjectName("sessionStateBadge")
+        self.state_button.setEnabled(False)
+        self.state_button.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        bottom_layout.addWidget(self.battery_label)
+        bottom_layout.addStretch()
+        bottom_layout.addWidget(self.address_label)
+        bottom_layout.addStretch()
+        bottom_layout.addWidget(self.state_button)
+
+        layout.addLayout(top_layout)
+        layout.addLayout(bottom_layout)
+
+        self.update_session(session)
+
+    def update_session(self, session: DeviceSession):
+        self.name_label.setText(session.name or "Unknown Device")
+        connection_types = session.connection_types
+        if "BLE" in connection_types:
+            transport = "BLE"
+            address = session.ble_address or "
+        elif "WSS" in connection_types:
+            transport = "WSS"
+            address = session.wss_address or ""
+        else:
+            transport = ""
+            address = session.ble_address or session.wss_address or ""
+        self.transport_button.setVisible(bool(transport))
+
+        if transport:
+            self.transport_button.setText(transport)
+            self.transport_button.setProperty("transport", transport)
+
+        self.address_label.setText(str(address))
+
+        battery = session.latest_values.get("battery")
+
+        if battery is None:
+            self.battery_label.setText("Battery: --")
+        else:
+            self.battery_label.setText(f"Battery: {battery}%")
+
+        state_name = session.state.name
+        self.state_button.setText(state_name.replace("_", " "))
+        self.state_button.setProperty("state", state_name)
+
+        self._refresh_style(self.transport_button)
+        self._refresh_style(self.state_button)
+
+        self.setToolTip(
+            f"Session: {session.session_id}\n"
+            f"Address: {address}\n"
+            f"State: {state_name}"
+        )
+
+    def set_active(self, active):
+        self.setProperty("active", active)
+        self._refresh_style(self)
+
+    def _refresh_style(self, widget):
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+        widget.update()
+
+
+class DevicePage(QWidget):
+    device_requested = Signal(str)
+    remove_requested = Signal(str)
+    ble_scan_requested = Signal()
+    wss_scan_requested = Signal()
+
+    def __init__(self, session_manager=None, ble_scanner_window=None, wss_scanner_window=None, parent=None):
+        super().__init__(parent)
+
+        self.setObjectName("devicePage")
+
+        self.session_manager = session_manager
+        self.ble_scanner_window = ble_scanner_window
+        self.wss_scanner_window = wss_scanner_window
+
+        self._device_buttons = {}
+        self._selected_device_id = None
+        self._remove_confirmation_pending = False
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        title = QWidget()
+        title.setObjectName("panelTitleBar")
+
+        title_layout = QVBoxLayout(title)
+        title_layout.setContentsMargins(12, 8, 12, 8)
+
+        title_label = QLabel("Device selector")
+        title_label.setObjectName("panelTitleLabel")
+        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title_layout.addWidget(title_label)
+
+        layout.addWidget(title)
+
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setObjectName("devicePageScrollArea")
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        self.scroll_content = QWidget()
+        self.scroll_content.setObjectName("panelContent")
+
+        self.device_layout = QVBoxLayout(self.scroll_content)
+        self.device_layout.setContentsMargins(12, 10, 12, 10)
+        self.device_layout.setSpacing(8)
+        self.device_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        self.scroll_area.setWidget(self.scroll_content)
+        layout.addWidget(self.scroll_area, 1)
+
+        bottom_bar = QWidget()
+        bottom_bar.setObjectName("deviceBottomBar")
+
+        bottom_layout = QHBoxLayout(bottom_bar)
+        bottom_layout.setContentsMargins(8, 8, 8, 8)
+        bottom_layout.setSpacing(8)
+
+        self.connect_button = QPushButton("Connect new\ndevice")
+        self.connect_button.setObjectName("connectNewDeviceButton")
+        self.connect_button.clicked.connect(self._open_ble_scanner)
+
+        self.wss_button = QPushButton("Scan Network")
+        self.wss_button.setObjectName("scanNetworkButton")
+        self.wss_button.clicked.connect(self._open_wss_scanner)
+
+        self.remove_button = QPushButton("Disconnect selected\ndevice")
+        self.remove_button.setObjectName("disconnectSelectedDeviceButton")
+        self.remove_button.clicked.connect(self._remove_selected)
+        self.remove_button.setEnabled(False)
+        self.remove_button.setVisible(False)
+
+        bottom_layout.addWidget(self.connect_button, 1)
+        bottom_layout.addWidget(self.remove_button, 1)
+
+        layout.addWidget(bottom_bar)
+
+        if self.session_manager is not None:
+            self.session_manager.session_added.connect(self.add_session)
+            self.session_manager.session_updated.connect(self.update_session)
+            self.session_manager.session_removed.connect(self.remove_session)
+
+            for session in self.session_manager.get_sessions():
+                self.add_session(session)
+
+        self._update_remove_button_visibility()
+
+    def add_session(self, session: DeviceSession):
+        device_id = session.session_id
+        button = self._device_buttons.get(device_id)
+
+        if button is not None:
+            button.update_session(session)
+            return
+
+        button = DeviceButton(session)
+
+        button.clicked.connect(
+            lambda _checked=False, current_id=device_id: self.device_requested.emit(current_id)
+        )
+
+        self._device_buttons[device_id] = button
+        self.device_layout.addWidget(button)
+
+        self._update_remove_button_visibility()
+
+    def update_session(self, session: DeviceSession):
+        button = self._device_buttons.get(session.session_id)
+
+        if button is None:
+            self.add_session(session)
+            return
+
+        button.update_session(session)
+
+    def remove_session(self, device_id):
+        button = self._device_buttons.pop(device_id, None)
+
+        if button is None:
+            return
+
+        self.device_layout.removeWidget(button)
+        button.deleteLater()
+
+        if self._selected_device_id == device_id:
+            self._selected_device_id = None
+
+        self._reset_remove_confirmation()
+        self.remove_button.setEnabled(self._selected_device_id is not None)
+        self._update_remove_button_visibility()
+
+    def set_selected_device(self, device_id):
+        if device_id not in self._device_buttons:
+            device_id = None
+
+        if self._selected_device_id != device_id:
+            self._reset_remove_confirmation()
+
+        self._selected_device_id = device_id
+
+        for current_id, button in self._device_buttons.items():
+            button.set_active(current_id == device_id)
+
+        self.remove_button.setEnabled(device_id is not None)
+
+    def _update_remove_button_visibility(self):
+        self.remove_button.setVisible(bool(self._device_buttons))
+
+    def _open_ble_scanner(self):
+        if self.ble_scanner_window is None:
+            self.ble_scan_requested.emit()
+            return
+
+        self.ble_scanner_window.show()
+        self.ble_scanner_window.raise_()
+        self.ble_scanner_window.activateWindow()
+
+    def _open_wss_scanner(self):
+        if self.wss_scanner_window is None:
+            self.wss_scan_requested.emit()
+            return
+        self.wss_scanner_window.show()
+        self.wss_scanner_window.raise_()
+        self.wss_scanner_window.activateWindow()
+
+    def _remove_selected(self):
+        if self._selected_device_id is None:
+            return
+
+        if not self._remove_confirmation_pending:
+            self._remove_confirmation_pending = True
+            self.remove_button.setText("Press again to confirm")
+            self.remove_button.setProperty("confirming", True)
+            self._refresh_remove_button()
+            return
+
+        device_id = self._selected_device_id
+
+        self._reset_remove_confirmation()
+        self.remove_requested.emit(device_id)
+
+    def _reset_remove_confirmation(self):
+        self._remove_confirmation_pending = False
+        self.remove_button.setText("Remove selected\ndevice")
+        self.remove_button.setProperty("confirming", False)
+        self._refresh_remove_button()
+
+    def _refresh_remove_button(self):
+        self.remove_button.style().unpolish(self.remove_button)
+        self.remove_button.style().polish(self.remove_button)
+        self.remove_button.update()
+
+    

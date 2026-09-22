@@ -1,0 +1,775 @@
+/* ============================================================
+   PALETTE (reference)
+   ------------------------------------------------------------
+   Page background       #85E6F1
+   Card background       #A9EEF4
+   Input / light text    #CFF6FA
+
+   Button                #46C4D2
+   Button hover          #39B4C2
+   Button pressed        #3A939D
+   Button disabled       #93D8E0
+
+   Dark border/text      #2B656B
+   Header border         #163C41
+   Header background     #2B656B
+   Body text             #103A40
+
+   Green background      #8BFC8F
+   Green border          #2CC76A
+   Green text            #163A26
+
+   Yellow background     #FCDE70
+   Yellow border         #e8a914
+   Yellow text           #453410
+
+   Red background        #F67474
+   Red border            #C02D3E
+   Red text              #4A1A20
+   ============================================================ */
+
+
+/* ============================================================
+   BASE / WINDOW
+   ============================================================ */
+QMainWindow {
+    background-color: #85E6F1;
+}
+
+QWidget {
+    color: #103A40;
+    background-color: #85E6F1;
+}
+
+QWidget#panelContent {
+    background-color: transparent;
+    border-radius: 0px;
+}
+
+
+/* ============================================================
+   LABELS
+   ============================================================ */
+QLabel {
+    color: #103A40;
+    background-color: #A9EEF4;
+    border-radius: 0px;
+}
+
+QLabel#panelTitleLabel {
+    color: #A9EEF4;
+    background-color: #2B656B;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+
+QLabel#panelStatusLabel {
+    color: #103A40;
+    background-color: #A9EEF4;
+    padding: 4px 8px;
+    font-size: 12px;
+}
+
+
+/* ============================================================
+   BUTTONS
+   Universal style for normal QPushButtons
+   ============================================================ */
+QPushButton {
+    color: #103A40;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 2px solid #2B656B;
+    background-color: #46C4D2;
+}
+
+QPushButton:hover {
+    background-color: #39B4C2;
+}
+
+QPushButton:pressed {
+    background-color: #3A939D;
+}
+
+QPushButton:disabled {
+    background-color: #93D8E0;
+    border: 2px solid #73B3B9;
+    color: #517F83;
+}
+
+
+/* ============================================================
+   TOOLBAR
+   ============================================================ */
+QToolBar {
+    border: none;
+    padding: 0px;
+    margin: 0px;
+    spacing: 0px;
+    background-color: #85E6F1;
+}
+
+QToolButton {
+    min-height: 56px;
+    height: 56px;
+    width: 100%;
+    padding: 10px 12px;
+    margin: 0px;
+    text-align: center;
+    font-size: 12px;
+    border: none;
+    border-bottom: 1px solid #2B656B;
+    border-right: 1px solid #2B656B;
+    border-radius: 0px;
+    background-color: #46C4D2;
+    color: #103A40;
+}
+
+QToolButton:hover {
+    background-color: #39B4C2;
+}
+
+QToolButton:pressed {
+    background-color: #3A939D;
+}
+
+QToolButton:checked {
+    background-color: #2496A2;
+    font-size: 13px;
+}
+
+QToolBar QToolButton {
+    width: 100%;
+}
+
+
+/* ============================================================
+   INPUTS
+   ============================================================ */
+QLineEdit {
+    background-color: #CFF6FA;
+    color: #103A40;
+    padding: 6px;
+    border-radius: 4px;
+    border: 2px solid #2B656B;
+}
+
+QLineEdit:disabled {
+    background-color: #B7DEE2;
+    color: #4E8B90;
+    border: 2px solid #6FA3A8;
+}
+
+QComboBox {
+    background-color: #CFF6FA;
+    color: #103A40;
+    padding: 4px 8px;
+    border-radius: 0px;
+    border: 2px solid #2B656B;
+}
+
+QComboBox:disabled {
+    background-color: #B7DEE2;
+    color: #4E8B90;
+    border: 2px solid #6FA3A8;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #CFF6FA;
+    color: #103A40;
+    border: 2px solid #2B656B;
+    selection-background-color: #46C4D2;
+    selection-color: #103A40;
+}
+
+QDateTimeEdit {
+    background-color: #CFF6FA;
+    color: #103A40;
+    padding: 4px 8px;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+QDateTimeEdit::drop-down {
+    border: none;
+    width: 22px;
+}
+
+QCalendarWidget QWidget {
+    background-color: #A9EEF4;
+    color: #103A40;
+}
+
+QCalendarWidget QAbstractItemView {
+    background-color: #CFF6FA;
+    color: #103A40;
+    selection-background-color: #46C4D2;
+    selection-color: #103A40;
+}
+
+QGroupBox#LoginBox {
+    border-radius: 25px;
+    border: 4px solid #2B656B;
+}
+
+
+/* ============================================================
+   SCROLLBARS
+   ============================================================ */
+QScrollArea {
+    border: none;
+    background-color: transparent;
+}
+
+QScrollArea > QWidget > QWidget {
+    background-color: transparent;
+}
+
+QScrollBar:vertical {
+    background: #A9EEF4;
+    width: 12px;
+    margin: 0px;
+    border-radius: 0px;
+}
+
+QScrollBar::handle:vertical {
+    background: #2B656B;
+    min-height: 24px;
+    border-radius: 0px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #3A939D;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    background: #A9EEF4;
+    height: 12px;
+    margin: 0px;
+    border-radius: 0px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #2B656B;
+    min-width: 24px;
+    border-radius: 0px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: #3A939D;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+
+
+/* ============================================================
+   STATUS BAR
+   ============================================================ */
+QStatusBar {
+    background-color: #3B959F;
+    color: #DFF9FB;
+}
+
+QStatusBar QLabel {
+    background-color: transparent;
+    color: #DFF9FB;
+}
+
+
+/* ============================================================
+   PANEL TITLE BAR
+   ============================================================ */
+QWidget#panelTitleBar {
+    background-color: #2B656B;
+    border: 2px solid #163C41;
+    border-radius: 0px;
+}
+
+
+/* ============================================================
+   PLACEHOLDER / LOG PAGES
+   ============================================================ */
+QWidget#placeholderPage {
+    background-color: transparent;
+}
+
+
+/* ============================================================
+   CONFIGURE PAGE
+   ============================================================ */
+QScrollArea#configureScrollArea {
+    background-color: transparent;
+}
+
+QWidget#configureCard,
+QWidget#wifiContainer QWidget#configureCard {
+    background-color: #A9EEF4;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+QLabel#configureLabel,
+QLabel#wifiLabel {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 3px 6px;
+    font-size: 12px;
+}
+
+QLabel#configureUnitLabel {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 2px 4px;
+    font-size: 11px;
+}
+
+QLineEdit#configureLine,
+QLineEdit#wifiLine,
+QLineEdit#wifiStaticLine {
+    background-color: #CFF6FA;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+    padding: 4px 8px;
+}
+
+QLabel#wifiStatusLabel {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 3px 6px;
+    font-size: 12px;
+}
+
+QLabel#DeviceSerialNoError {
+    color: #4A1A20;
+    background-color: #F67474;
+    border: 1px solid #C02D3E;
+    padding: 3px 6px;
+    font-size: 12px;
+}
+
+QWidget#wifiDetailsWidget {
+    background-color: transparent;
+}
+
+QComboBox#wifiModeCombo {
+    background-color: #CFF6FA;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+
+/* ============================================================
+   DEVICE SELECTOR PAGE
+   ============================================================ */
+QLabel#deviceSelectorTitle {
+    color: #103A40;
+    background-color: #A9EEF4;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+
+QPushButton#connectedDeviceButton {
+    background-color: #A9EEF4;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+    text-align: left;
+    padding: 0px;
+}
+
+QPushButton#connectedDeviceButton:hover {
+    background-color: #93E4EC;
+}
+
+QPushButton#connectedDeviceButton[active="true"] {
+    background-color: #46C4D2;
+    border: 4px solid #163C41;
+}
+
+QScrollArea#devicePageScrollArea {
+    background-color: transparent;
+}
+
+QWidget#deviceBottomBar {
+    background-color: transparent;
+}
+
+QLabel#connectedDeviceName {
+    color: #103A40;
+    background-color: #46C4D2;
+    padding: 3px 6px;
+    font-size: 13px;
+}
+
+QLabel#deviceInfoLabel {
+    color: #103A40;
+    background-color: #46C4D2;
+    padding: 2px 5px;
+    font-size: 11px;
+}
+
+
+/* ============================================================
+   REMOVE DEVICE BUTTON
+   Semantic destructive button
+   ============================================================ */
+QPushButton#removeSelectedDeviceButton {
+    padding: 10px 12px;
+    border: 2px solid #C02D3E;
+    border-radius: 6px;
+    background-color: #F67474;
+    color: #4A1A20;
+    font-size: 12px;
+}
+
+QPushButton#removeSelectedDeviceButton:hover {
+    background-color: #E85F67;
+}
+
+QPushButton#removeSelectedDeviceButton:pressed,
+QPushButton#removeSelectedDeviceButton[confirming="true"] {
+    background-color: #D84B58;
+    border: 2px solid #C02D3E;
+    color: #4A1A20;
+}
+
+QPushButton#removeSelectedDeviceButton:disabled {
+    background-color: #C9D3D4;
+    border: 2px solid #8FA1A3;
+    color: #5C6C6E;
+}
+
+
+/* ============================================================
+   BADGES
+   ============================================================ */
+QPushButton#transportBadge {
+    min-width: 64px;
+    min-height: 26px;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 11px;
+}
+
+QPushButton#transportBadge[transport="BLE"],
+QPushButton#transportBadge[transport="BLE"]:disabled {
+    color: #2E2350;
+    background-color: #D198E6;
+    border: 2px solid #9728C7;
+}
+
+QPushButton#transportBadge[transport="WSS"],
+QPushButton#transportBadge[transport="WSS"]:disabled {
+    color: #4A2E10;
+    background-color: #F5BA76;
+    border: 2px solid #D77A1E;
+}
+
+QPushButton#sessionStateBadge {
+    min-width: 130px;
+    min-height: 24px;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 11px;
+}
+
+QPushButton#sessionStateBadge[state="TEST_RUNNING"],
+QPushButton#sessionStateBadge[state="TEST_RUNNING"]:disabled {
+    color: #163A26;
+    background-color: #8BFC8F;
+    border: 2px solid #2CC76A;
+}
+
+QPushButton#sessionStateBadge[state="ACTIVE"],
+QPushButton#sessionStateBadge[state="ACTIVE"]:disabled {
+    color: #0E3A40;
+    background-color: #A9DCE6;
+    border: 2px solid #2E93A0;
+}
+
+QPushButton#sessionStateBadge[state="IDLE"],
+QPushButton#sessionStateBadge[state="IDLE"]:disabled {
+    color: #453410;
+    background-color: #FCDE70;
+    border: 2px solid #E6D620;
+}
+
+QPushButton#sessionStateBadge[state="DISCONNECTED"],
+QPushButton#sessionStateBadge[state="DISCONNECTED"]:disabled {
+    color: #4A1A20;
+    background-color: #F67474;
+    border: 2px solid #C02D3E;
+}
+
+
+/* ============================================================
+   SCANNER WINDOW
+   ============================================================ */
+QWidget#scannerWidget {
+    background-color: #85E6F1;
+}
+
+QListWidget#scannerList {
+    background-color: #85E6F1;
+    border: 2px solid #2B656B;
+    outline: none;
+}
+
+QListWidget#scannerList::item {
+    background-color: #A9EEF4;
+    border-bottom: 1px solid #2B656B;
+    padding: 0px;
+}
+
+QListWidget#scannerList::item:selected {
+    background-color: #46C4D2;
+}
+
+QListWidget#scannerList QToolButton {
+    width: 16px;
+    min-width: 16px;
+    max-width: 16px;
+    height: 16px;
+    min-height: 16px;
+    max-height: 16px;
+    padding: 0px;
+    margin: 0px;
+    border: 1px solid #2B656B;
+    border-radius: 0px;
+    background-color: #46C4D2;
+}
+
+QListWidget#scannerList QToolButton:hover {
+    background-color: #39B4C2;
+}
+
+
+/* ============================================================
+   DEVICE ROW
+   Scanner window
+   ============================================================ */
+DeviceRow {
+    background-color: #A9EEF4;
+    border-bottom: 1px solid #2B656B;
+}
+
+DeviceRow QLabel {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 2px 4px;
+    font-size: 11px;
+}
+
+DeviceRow QToolButton {
+    width: 16px;
+    min-width: 16px;
+    max-width: 16px;
+    height: 16px;
+    min-height: 16px;
+    max-height: 16px;
+    padding: 0px;
+    margin: 0px;
+    border: 1px solid #2B656B;
+    border-radius: 0px;
+    background-color: #46C4D2;
+}
+
+DeviceRow QToolButton:hover {
+    background-color: #39B4C2;
+}
+
+
+/* ============================================================
+   TEST PAGE
+   ============================================================ */
+QWidget#testPage {
+    background-color: #85E6F1;
+}
+
+QWidget#testFieldWidget {
+    background-color: #A9EEF4;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+QLabel#testFieldLabel {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 3px 6px;
+    font-size: 12px;
+}
+
+QLabel#testFieldUnit {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 2px 4px;
+    font-size: 11px;
+}
+
+QLineEdit#testFieldLine {
+    background-color: #CFF6FA;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+    padding: 4px 8px;
+}
+
+QWidget#testStatusWidget {
+    background-color: #A9EEF4;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+QWidget#testStatusWidget[testResult="pass"] {
+    background-color: #8BFC8F;
+    border: 2px solid #2CC76A;
+}
+
+QWidget#testStatusWidget[testResult="fail"] {
+    background-color: #F67474;
+    border: 2px solid #C02D3E;
+}
+
+QWidget#testStatusWidget[testResult="pending"] {
+    background-color: #FCDE70;
+    border: 2px solid #e8a914;
+}
+
+QPushButton#testStatusButton,
+QPushButton#deviceStatusButton {
+    background-color: #CFF6FA;
+    border: 1px solid #2B656B;
+    border-radius: 0px;
+    color: #103A40;
+    font-size: 12px;
+}
+
+
+/* ============================================================
+   PARAMETERS WINDOW
+   ============================================================ */
+QWidget#parametersWindow {
+    background-color: #85E6F1;
+    border: 2px solid #163C41;
+    border-radius: 0px;
+}
+
+QWidget#parameterFieldWidget {
+    background-color: #A9EEF4;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+QLabel#parameterFieldLabel {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 2px 5px;
+    font-size: 12px;
+}
+
+QLabel#parameterFieldUnit {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 2px 4px;
+    font-size: 11px;
+}
+
+QLineEdit#parameterFieldLine {
+    background-color: #CFF6FA;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+    padding: 2px 6px;
+}
+
+QWidget#parameterGroupWidget {
+    background-color: #A9EEF4;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+QLabel#parameterGroupTitle {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 4px 6px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+
+/* ============================================================
+   GRAPH PAGE
+   ============================================================ */
+QWidget#graphPage {
+    background-color: #85E6F1;
+}
+
+QLabel#graphSampleCountLabel {
+    color: #103A40;
+    background-color: #A9EEF4;
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
+/*
+   PyQtGraph draws most graph elements itself instead of through
+   Qt stylesheet rules. The PlotWidget container is styled here.
+*/
+QWidget#pressureGraph {
+    background-color: #163C41;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+
+/* ============================================================
+   REPORT WINDOW
+   ============================================================ */
+QWidget#testReportWindow {
+    background-color: #85E6F1;
+}
+
+QWidget#reportSection {
+    background-color: #A9EEF4;
+    border: 2px solid #2B656B;
+    border-radius: 0px;
+}
+
+QLabel#reportLabel {
+    color: #103A40;
+    background-color: #CFF6FA;
+    padding: 3px 6px;
+    font-size: 12px;
+}
+
+
+/* ============================================================
+   RESULT / STATUS LABELS
+   Shared semantic colors
+   ============================================================ */
+QLabel[result="pass"],
+QLabel[state="TEST_RUNNING"] {
+    color: #163A26;
+    background-color: #8BFC8F;
+    border: 2px solid #2CC76A;
+}
+
+QLabel[result="pending"],
+QLabel[state="IDLE"] {
+    color: #453410;
+    background-color: #FCDE70;
+    border: 2px solid #E6D620;
+}
+
+QLabel[result="fail"],
+QLabel[state="DISCONNECTED"],
+QLabel[error="true"] {
+    color: #4A1A20;
+    background-color: #F67474;
+    border: 2px solid #C02D3E;
+}
