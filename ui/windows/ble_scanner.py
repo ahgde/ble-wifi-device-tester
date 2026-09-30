@@ -56,7 +56,7 @@ class DeviceRow(QWidget):
 
 class BLEScannerWidget(QWidget):
     connected_client = Signal(object, str, object)
-    disconnected_client = Signal(str)
+    disconnected_client = Signal(str, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -305,22 +305,9 @@ class BLEScannerWidget(QWidget):
 
         async with self._paused_scan():
             try:
-                if device_type == "BLE":
-                    client, results = await ble_connect(
-                        address,
-                        self.handle_disconnect
-                    )
-                else:
-                    client = await wss_connect(
-                        address,
-                        self.handle_disconnect,
-                        device_info
-                    )
-                    results = {}
-
+                client, results = await ble_connect(address,self.handle_disconnect)
                 self.ble_clients[address] = client
                 self.active_address = address
-
                 self.connected_client.emit(client, address, results)
 
             except Exception as error:
@@ -374,7 +361,7 @@ class BLEScannerWidget(QWidget):
         self.ble_clients.pop(address, None)
         if self.active_address == address:
             self.active_address = None
-        self.disconnected_client.emit(address)
+        self.disconnected_client.emit(address, "BLE")
         row = self.find_device_row(address)
         if row and self._is_row_valid(row):
             self.connection_state(row)

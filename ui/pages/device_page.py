@@ -1,3 +1,5 @@
+from qasync import asyncSlot
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -6,15 +8,16 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QVBoxLayout,
     QWidget,
+    QMessageBox,
 )
 
 from api.device_session import DeviceSession
-
 
 class DeviceButton(QPushButton):
     def __init__(self, session: DeviceSession, parent=None):
         super().__init__(parent)
 
+        self.session = session
         self.device_id = session.session_id
 
         self.setObjectName("connectedDeviceButton")
@@ -72,44 +75,35 @@ class DeviceButton(QPushButton):
         self.update_session(session)
 
     def update_session(self, session: DeviceSession):
+        self.session = session
+        self.device_id = session.session_id
         self.name_label.setText(session.name or "Unknown Device")
-        connection_types = session.connection_types
-        if "BLE" in connection_types:
-            transport = "BLE"
-            address = session.ble_address or ""
-        elif "WSS" in connection_types:
-            transport = "WSS"
+        transport = session.active_transport or ""
+        if transport == "WSS":
             address = session.wss_address or ""
+        elif transport == "BLE":
+            address = session.ble_address or ""
         else:
-            transport = ""
-            address = session.ble_address or session.wss_address or ""
+            address = session.wss_address or session.ble_address or ""
         self.transport_button.setVisible(bool(transport))
-
         if transport:
             self.transport_button.setText(transport)
             self.transport_button.setProperty("transport", transport)
-
         self.address_label.setText(str(address))
-
         battery = session.latest_values.get("battery")
-
         if battery is None:
             self.battery_label.setText("Battery: --")
         else:
             self.battery_label.setText(f"Battery: {battery}%")
-
         state_name = session.state.name
         self.state_button.setText(state_name.replace("_", " "))
         self.state_button.setProperty("state", state_name)
-
         self._refresh_style(self.transport_button)
         self._refresh_style(self.state_button)
-
         self.setToolTip(
             f"Session: {session.session_id}\n"
-            f"Address: {address}\n"
-            f"State: {state_name}"
-        )
+            f"Address/IP: {address}\n"
+            f"State: {state_name}")
 
     def set_active(self, active):
         self.setProperty("active", active)
@@ -189,7 +183,7 @@ class DevicePage(QWidget):
         self.wss_button.setObjectName("scanNetworkButton")
         self.wss_button.clicked.connect(self._open_wss_scanner)
 
-        self.remove_button = QPushButton("Disconnect selected\ndevice")
+        self.remove_button = QPushButton("Disconnect")
         self.remove_button.setObjectName("disconnectSelectedDeviceButton")
         self.remove_button.clicked.connect(self._remove_selected)
         self.remove_button.setEnabled(False)
@@ -204,69 +198,53 @@ class DevicePage(QWidget):
             self.session_manager.session_added.connect(self.add_session)
             self.session_manager.session_updated.connect(self.update_session)
             self.session_manager.session_removed.connect(self.remove_session)
-
             for session in self.session_manager.get_sessions():
                 self.add_session(session)
-
         self._update_remove_button_visibility()
 
     def add_session(self, session: DeviceSession):
         device_id = session.session_id
         button = self._device_buttons.get(device_id)
-
         if button is not None:
             button.update_session(session)
             return
-
         button = DeviceButton(session)
-
-        button.clicked.connect(
-            lambda _checked=False, current_id=device_id: self.device_requested.emit(current_id)
-        )
-
+        button.clicked.connect(lambda _checked=False, current_id=device_id: self.device_requested.emit(current_id))
+        session.session_changed.connect(lambda current_session=session: self.update_session(current_session))
         self._device_buttons[device_id] = button
         self.device_layout.addWidget(button)
-
         self._update_remove_button_visibility()
 
     def update_session(self, session: DeviceSession):
         button = self._device_buttons.get(session.session_id)
-
         if button is None:
             self.add_session(session)
             return
-
         button.update_session(session)
+        if self._selected_device_id == session.session_id:
+            self._refresh_remove_button()
 
     def remove_session(self, device_id):
         button = self._device_buttons.pop(device_id, None)
-
         if button is None:
             return
-
         self.device_layout.removeWidget(button)
         button.deleteLater()
-
         if self._selected_device_id == device_id:
             self._selected_device_id = None
-
         self._reset_remove_confirmation()
         self.remove_button.setEnabled(self._selected_device_id is not None)
         self._update_remove_button_visibility()
 
     def set_selected_device(self, device_id):
-        if device_id not in self._device_buttons:
-            device_id = None
-
-        if self._selected_device_id != device_id:
-            self._reset_remove_confirmation()
-
-        self._selected_device_id = device_id
-
-        for current_id, button in self._device_buttons.items():
-            button.set_active(current_id == device_id)
-
-        self.remove_button.setEnabled(device_id is not None)
+        button = self._device_buttons.get(device_id)
+        if button is None:
+            self._selected_device_id = None
+        else:
+            self._selected_device_id = device_id
+        for current_id, current_button in self._device_buttons.items():
+            current_button.set_active(current_id == device_id)
+        self._refresh_remove_button()
 
     def _update_remove_button_visibility(self):
         self.remove_button.setVisible(bool(self._device_buttons))
@@ -288,31 +266,75 @@ class DevicePage(QWidget):
         self.wss_scanner_window.raise_()
         self.wss_scanner_window.activateWindow()
 
-    def _remove_selected(self):
+    @asyncSlot()
+    async def _remove_selected(self):
         if self._selected_device_id is None:
             return
-
-        if not self._remove_confirmation_pending:
-            self._remove_confirmation_pending = True
-            self.remove_button.setText("Press again to confirm")
-            self.remove_button.setProperty("confirming", True)
-            self._refresh_remove_button()
+        session = self._get_selected_session()
+        if session is None:
+            return
+        self._pending_session = session
+        if session.state.name != "DISCONNECTED":
+            self._show_confirmation(
+                "Disconnect Device",
+                f"Are you sure you want to disconnect {session.name}?",
+                self._disconnect_confirmed)
             return
 
-        device_id = self._selected_device_id
+        self._show_confirmation(
+            "Remove Device",
+            f"Are you sure you want to remove {session.name}?",
+            self._remove_confirmed)
 
-        self._reset_remove_confirmation()
-        self.remove_requested.emit(device_id)
+    def _get_selected_session(self):
+        if self._selected_device_id is None:
+            return None
+        return self.session_manager.get_session(self._selected_device_id)
+
+    @asyncSlot()
+    async def _disconnect_confirmed(self, button):
+        if self._message_box.standardButton(button) != QMessageBox.StandardButton.Yes:
+            return
+        if self._pending_session is None:
+            return
+        await self.session_manager.disconnect_session(self._pending_session.session_id)
+        self._pending_session = None
+
+    @asyncSlot()
+    async def _remove_confirmed(self, button):
+        if self._message_box.standardButton(button) != QMessageBox.StandardButton.Yes:
+            return
+        if self._pending_session is None:
+            return
+        await self.session_manager.remove_session(self._pending_session.session_id)
+        self._pending_session = None
 
     def _reset_remove_confirmation(self):
         self._remove_confirmation_pending = False
-        self.remove_button.setText("Remove selected\ndevice")
-        self.remove_button.setProperty("confirming", False)
         self._refresh_remove_button()
 
     def _refresh_remove_button(self):
+        session = self._get_selected_session()
+        if session is None:
+            self.remove_button.setEnabled(False)
+            self.remove_button.setVisible(False)
+            return
+        self.remove_button.setEnabled(True)
+        self.remove_button.setVisible(True)
+        if session.state.name == "DISCONNECTED":
+            self.remove_button.setText("Remove Device")
+        else:
+            self.remove_button.setText("Disconnect")
         self.remove_button.style().unpolish(self.remove_button)
         self.remove_button.style().polish(self.remove_button)
         self.remove_button.update()
 
-    
+    def _show_confirmation(self, title, message, callback):
+        self._message_box = QMessageBox(self)
+        self._message_box.setIcon(QMessageBox.Icon.Question)
+        self._message_box.setWindowTitle(title)
+        self._message_box.setText(message)
+        self._message_box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        self._message_box.setDefaultButton(QMessageBox.StandardButton.No)
+        self._message_box.buttonClicked.connect(callback)
+        self._message_box.show()

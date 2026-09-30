@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from PySide6.QtCharts import QChart, QChartView, QLineSeries
+
 from qasync import asyncSlot
 from ui.windows.parameters import ParametersWindow
 
@@ -113,6 +115,8 @@ class TestStatusWidget(QWidget):
         widget.style().polish(widget)
         widget.update()
 
+    def set_report_enabled(self, enabled):
+        self.view_report_button.setEnabled(enabled)
 
 class TestPage(QWidget):
     def __init__(self, session, parent=None):
@@ -211,7 +215,7 @@ class TestPage(QWidget):
         ]
 
         for field, row, col in grid_fields:
-            field.setMinimumSize(130, 70)
+            field.setMinimumSize(130, 65)
             hold_stable_layout.addWidget(field, row, col)
 
         time_layout = QVBoxLayout()
@@ -219,9 +223,10 @@ class TestPage(QWidget):
 
         self.fill_time_field = TestFieldWidget("Fill Time", "s")
         self.total_time_field = TestFieldWidget("Total Time", "s")
+        self.delta_p_field = TestFieldWidget("Delta P", "Pa")
 
-        for field in (self.fill_time_field, self.total_time_field):
-            field.setMinimumSize(180, 90)
+        for field in (self.fill_time_field, self.total_time_field, self.delta_p_field):
+            field.setMinimumSize(170, 65)
             time_layout.addWidget(field)
 
         self.test_status_widget = TestStatusWidget()
@@ -250,13 +255,14 @@ class TestPage(QWidget):
         main_layout.addWidget(self.live_data_widget)
         main_layout.addWidget(self.waiting_label)
         main_layout.addStretch()
-
         layout.addWidget(content)
-
+        
+        self.session.session_changed.connect(self._refresh_buttons)
+        self.session.parameters_sent_changed.connect(lambda value: self._refresh_buttons())
         self.session.test_data_updated.connect(self._on_test_data_updated)
-        self.session.test_ready_changed.connect(self.send_parameters_button.setEnabled)
-        self.session.configuration_saved.connect(lambda values: self.send_configuration_button.setEnabled(bool(values)))
-        self.session.parameters_sent_changed.connect(self.new_test_button.setEnabled)
+        self.session.test_ready_changed.connect(lambda value: self._refresh_buttons())
+        self.session.configuration_saved.connect(lambda values: self._refresh_buttons())
+        self._refresh_buttons()
         self.session.messagebox.connect(self._show_messagebox)
 
     def _on_test_data_updated(self, data):
@@ -274,42 +280,55 @@ class TestPage(QWidget):
         self.fill_time_field.set_value(data.get("fill_time"))
         self.total_time_field.set_value(data.get("total_time"))
 
+        pressure = data.get("pressure")
+        stbl_start = data.get("stbl_start")
+        if pressure is not None and stbl_start is not None:
+            try:
+                delta_p = float(stbl_start) - float(pressure)
+                self.delta_p_field.set_value(delta_p)
+            except (TypeError, ValueError):
+                self.delta_p_field.set_value(None)
+        else:
+            self.delta_p_field.set_value(None)
+
         self.test_status_widget.set_test_status(data.get("test_status"))
         self.test_status_widget.set_device_status(data.get("device_status"))
+
+    def _refresh_buttons(self):
+        connected = self.session.has_ble()
+        running = self.session._test_running
+        parameters_saved = self.session.has_saved_parameters()
+        configuration_saved = bool(self.session.get_configuration())
+        parameters_sent = self.session._parameters_sent
+        self.send_configuration_button.setEnabled(configuration_saved and not running)
+        self.send_parameters_button.setEnabled(parameters_saved and not running)
+        self.new_test_button.setEnabled(parameters_sent and not running)
+        self.abort_test_button.setVisible(running)
+        self.abort_test_button.setEnabled(running)
+        self.test_status_widget.set_report_enabled(not running)
 
     @asyncSlot()
     async def _start_new_test(self):
         try:
             await self.session.start_new_test()
-            self._test_active = True
-            self.abort_test_button.setVisible(True)
-            self.send_configuration_button.setEnabled(False)
-            self.send_parameters_button.setEnabled(False)
-            self.new_test_button.setEnabled(False)
-            self.new_test_button.setText("Test running")
             if not self._has_test_been_active:
                 self._has_test_been_active = True
                 self.live_data_widget.setVisible(True)
                 self.waiting_label.setVisible(False)
         except Exception as error:
-            self.send_configuration_button.setEnabled(True)
-            self.send_parameters_button.setEnabled(True)
-            self.new_test_button.setEnabled(True)
             self.new_test_button.setText("New Test")
             QMessageBox.critical(self, "Test failed to start", str(error))
 
     @asyncSlot()
     async def _abort_test(self):
         try:
-            await self.session.abort_test()
+            aborted = await self.session.abort_test()
+            if aborted:
+                self._test_active = False
         except Exception as error:
             QMessageBox.critical(self, "Test couldn't be aborted.", str(error))
         finally:
-            self._test_active = False
-            self.abort_test_button.setVisible(False)
-            self.send_configuration_button.setEnabled(True)
-            self.send_parameters_button.setEnabled(True)
-            self.new_test_button.setEnabled(True)
+            self._refresh_buttons()
 
     @asyncSlot()
     async def _send_parameters(self):
@@ -329,12 +348,9 @@ class TestPage(QWidget):
     async def _open_test_report(self):
         try:
             report_data = await self.session.request_test_report()
-
             if report_data is None:
                 return
-
             from ui.windows.test_report import TestReportWindow
-
             self._report_window = TestReportWindow(report_data)
             self._report_window.show()
 

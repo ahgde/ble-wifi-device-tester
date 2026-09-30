@@ -47,11 +47,25 @@ async def _resolve_service(on_found, zeroconf, service_type, instance_name):
         return
     
     device_info = {
+<<<<<<< Updated upstream
         "name": device_id,
         "address": device_id,
         "ip": ip,
         "port": port,
         "type": "WS",
+=======
+        "name": properties.get("display_id") or instance_name.removesuffix(f".{service_type}"),
+        "address": addresses[0],
+        "ip": addresses[0],
+        "port": info.port,
+        "path": properties.get("path", ""),
+        "security": properties.get("security", ""),
+        "protocol": properties.get("protocol", ""),
+        "server": info.server or "",
+        "instance_name": instance_name,
+        "properties": properties,
+        "type": "WSS",  
+>>>>>>> Stashed changes
     }
     on_found(device_info)
 

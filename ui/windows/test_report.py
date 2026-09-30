@@ -113,7 +113,7 @@ class ReportGraphWidget(QWidget):
         self.graph_widget.setMinimumHeight(350)
         self.graph_widget.setBackground("#163C41")
         self.graph_widget.setLabel("left", "Pressure", units="Pa")
-        self.graph_widget.setLabel("bottom", "Sample")
+        self.graph_widget.setLabel("bottom", "Total time", units= "s")
         self.graph_widget.showGrid(x=True, y=True, alpha=0.25)
         self.graph_widget.setMouseEnabled(x=True, y=True)
         self.graph_widget.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
@@ -147,12 +147,12 @@ class TestReportWindow(QWidget):
         super().__init__(parent, Qt.WindowType.Window)
 
         self.report_data = report_data or {}
-        self.report_values = self.report_data.get("values", {})
-        self.graph_samples = self.report_data.get("graph_samples", [])
+        self.report_values = self.report_data.get("report_values", {})
+        self.graph_samples = self.report_data.get("graph_values", [])
         print(self.report_values)
 
         self.setWindowTitle("Test Report")
-        self.resize(900, 850)
+        self.resize(900, 650)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

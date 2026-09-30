@@ -28,6 +28,9 @@ class MainWindow(QMainWindow):
         self.ble_scanner_window.connected_client.connect(self.handle_device_connected)
         self.ble_scanner_window.disconnected_client.connect(self.handle_device_disconnected)
 
+        self.wss_scanner_window.connected_client.connect(self.handle_device_connected)
+        self.wss_scanner_window.disconnected_client.connect(self.handle_device_disconnected)
+
         self.session_manager.session_added.connect(self.handle_session_added)
         self.session_manager.session_removed.connect(self.handle_session_removed)
 
@@ -36,19 +39,26 @@ class MainWindow(QMainWindow):
         self.showMaximized()
 
     def handle_device_connected(self, client, address, results):
-        row = self.ble_scanner_window.find_device_row(address)
-        if row is not None:
-            device_info = row.device
-            device_name = device_info.get("name") or "Unknown Device"
-            connection_type = device_info.get("type") or "BLE"
+        if isinstance(results, dict) and results.get("type") == "WSS":
+            ip = address
+            name = results.get("name")
+            if name is None:
+                name = "Unknown Device"
+            self.session_manager.create_wss_session(ip, client, name)
         else:
-            device_name = getattr(client, "name", None) or "Unknown Device"
-            connection_type = "BLE"
-        if connection_type == "BLE":
-            self.session_manager.create_ble_session(address=address, client=client, results=results, name=device_name)
+            add = address
+            row = self.ble_scanner_window.find_device_row(add)
+            if row is not None:
+                name = row.device.get("name") or "Unknown Device"
+            else:
+                name = getattr(client, "name", None) or "Unknown Device"
+            self.session_manager.create_ble_session(add, client, results, name)
 
-    def handle_device_disconnected(self, address):
-        self.session_manager.handle_ble_disconnect(address)
+    def handle_device_disconnected(self, identifier, connection_type):
+        if connection_type == "BLE":
+            self.session_manager.handle_ble_disconnect(identifier)
+        elif connection_type == "WSS":
+            self.session_manager.handle_wss_disconnect(identifier)
 
     def handle_session_added(self, session):
         self.device_tabs.add_device(session)

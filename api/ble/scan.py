@@ -11,7 +11,7 @@ async def scan(on_found, sleep_time=10):
     discovery_tasks = set()
     _scan_stopped_event = asyncio.Event()
 
-    async def discover_gatt(device, advertisement):
+    def discover_gatt(device, advertisement):
         device_info = {
             "name": advertisement.local_name or "Unknown Device",
             "address": device.address,
@@ -26,9 +26,7 @@ async def scan(on_found, sleep_time=10):
         if device.address in seen:
             return
         seen.add(device.address)
-        task = asyncio.create_task(discover_gatt(device, advertisement))
-        discovery_tasks.add(task)
-        task.add_done_callback(discovery_tasks.discard)
+        discover_gatt(device, advertisement)
 
     scanner = BleakScanner(on_scanned)
     await scanner.start()
@@ -40,9 +38,6 @@ async def scan(on_found, sleep_time=10):
     finally:
         async with ble_lock:
             await scanner.stop()
-
-    if discovery_tasks:
-        await asyncio.gather(*discovery_tasks, return_exceptions=True)
 
 async def stop_scan():
     if _scan_stopped_event is not None and not _scan_stopped_event.is_set():
