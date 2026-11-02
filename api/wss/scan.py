@@ -1,59 +1,54 @@
 import asyncio
-import websockets
+
 from zeroconf import ServiceStateChange
-from zeroconf.asyncio import AsyncZeroconf, AsyncServiceBrowser, AsyncServiceInfo
+from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
 
-SERVICE_TYPE = "_sglt._tcp.local."
-PORT = 443
+SERVICE_TYPE = "_device._tcp.local."
+RESOLVE_TIMEOUT_MS = 3000
 
-async def scan(on_found, sleep_time=10):
-    zeroconf = AsyncZeroconf()
-    seen_devices = set()
-    
-    def on_change(zeroconf, service_type, instance_name, state_change):
-        if state_change != ServiceStateChange.Added:
+_scan_stopped_event = None
+
+async def scan(on_found):
+    global _scan_stopped_event
+    print("Starting WSS mDNS scan for:", SERVICE_TYPE)
+    async_zeroconf = AsyncZeroconf()
+    _scan_stopped_event = asyncio.Event()
+    discovery_tasks = set()
+
+    def on_change(zeroconf, service_type, name, state_change):
+        if state_change not in (ServiceStateChange.Added, ServiceStateChange.Updated):
             return
-        if instance_name in seen_devices:
-            return
-        seen_devices.add(instance_name)
-        asyncio.create_task(_resolve_service(on_found, zeroconf, service_type, instance_name))
-    
-    browser = AsyncServiceBrowser(
-        zeroconf.zeroconf,
-        SERVICE_TYPE,
-        handlers=[on_change],
-    )
-    
+        task = asyncio.create_task(_resolve_service(on_found, async_zeroconf, service_type, name))
+        discovery_tasks.add(task)
+        task.add_done_callback(discovery_tasks.discard)
+
+    browser = AsyncServiceBrowser(async_zeroconf.zeroconf, SERVICE_TYPE, handlers=[on_change])
     try:
-        await asyncio.sleep(sleep_time)
+        await _scan_stopped_event.wait()
     except asyncio.CancelledError:
         pass
     finally:
         await browser.async_cancel()
-        await zeroconf.async_close()
+        if discovery_tasks:
+            await asyncio.gather(*discovery_tasks, return_exceptions=True)
+        await async_zeroconf.async_close()
+
+async def stop_scan():
+    if _scan_stopped_event is not None and not _scan_stopped_event.is_set():
+        _scan_stopped_event.set()
+
 
 async def _resolve_service(on_found, zeroconf, service_type, instance_name):
+
     info = AsyncServiceInfo(service_type, instance_name)
-    ok = await info.async_request(zeroconf, PORT)
-    if not ok:
+    resolved = await info.async_request(zeroconf.zeroconf, RESOLVE_TIMEOUT_MS)
+    if not resolved:
         return
     addresses = info.parsed_addresses()
     if not addresses:
         return
-    ip = addresses[0]
-    port = info.port
-    device_id = _extract_string(info, b"device_id")
-    if device_id is None:
-        return
-    
+    properties = _decode_properties(info.properties)
     device_info = {
-<<<<<<< Updated upstream
-        "name": device_id,
-        "address": device_id,
-        "ip": ip,
-        "port": port,
-        "type": "WS",
-=======
         "name": properties.get("display_id") or instance_name.removesuffix(f".{service_type}"),
         "address": addresses[0],
         "ip": addresses[0],
@@ -65,15 +60,19 @@ async def _resolve_service(on_found, zeroconf, service_type, instance_name):
         "instance_name": instance_name,
         "properties": properties,
         "type": "WSS",  
->>>>>>> Stashed changes
     }
     on_found(device_info)
 
-def _extract_string(info: AsyncServiceInfo, key: bytes) -> str | None:
-    raw = info.properties.get(key)
-    if raw is None:
-        return None
-    try:
-        return raw.decode("utf-8")
-    except (UnicodeDecodeError, AttributeError):
-        return None
+
+def _decode_properties(properties):
+    decoded = {}
+    for key, value in properties.items():
+        decoded_key = key.decode("utf-8", errors="replace") if isinstance(key, bytes) else str(key)
+        if isinstance(value, bytes):
+            decoded_value = value.decode("utf-8", errors="replace")
+        elif value is None:
+            decoded_value = ""
+        else:
+            decoded_value = str(value)
+        decoded[decoded_key] = decoded_value
+    return decoded

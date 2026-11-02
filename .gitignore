@@ -19,9 +19,13 @@ Thumbs.db
 # Logs
 *.log
 
+# Local databases
+*.db
+
 # Environment / secrets
 .env
 *.env
+AGENTS.md
 
 # Certificates / keys
 *.pem

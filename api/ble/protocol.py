@@ -4,116 +4,116 @@ from api.ble.lock import ble_lock
 KNOWN_SERVICES = {
 # WRITE
     "6e00": {
-        "name": "Glove Leak Test Parameters",
-        "function": "Send test parameters, operator/report information and commands",
+        "name": "Device Test Service",
+        "function": "Test parameters, user information and commands",
         "characteristics": {
             "6e01": {
-                "name": "SV_PRESSURE",
+                "name": "Pressure",
                 "data_type": "float32",
-                "function": "Target Pressure (Pa)"
+                "function": "Pressure (Pa)"
             },
             "6e02": {
-                "name": "SV_TEMPERATURE",
+                "name": "Temperature",
                 "data_type": "float32",
-                "function": "Configured test temperature (°C)"
+                "function": "Temperature (°C)"
             },
             "6e03": {
-                "name": "SV_HOLDTIME",
+                "name": "PARAMETER_03",
                 "data_type": "uint32_t",
-                "function": "Hold duration (s)"
+                "function": "Test parameter 03"
             },
             "6e04": {
-                "name": "SV_STABLETIME",
+                "name": "PARAMETER_04",
                 "data_type": "uint32_t",
-                "function": "Stabilisation duration (s)"
+                "function": "Test parameter 04"
             },
             "6e05": {
-                "name": "SV_DELTA_PRESSURE",
+                "name": "PARAMETER_05",
                 "data_type": "float32",
-                "function": "Maximum allowed pressure loss during Hold(Pa)"
+                "function": "Test parameter 05"
             },
             "6e06": {
-                "name": "SV_STABLE_PRESSURE",
+                "name": "PARAMETER_06",
                 "data_type": "float32",
-                "function": "Allowed pressure reduction during stabilisation (Pa)"
+                "function": "Test parameter 06"
             },
 
             "6e07": {
-                "name": "FULL_SAFETY_TIME",
+                "name": "PARAMETER_07",
                 "data_type": "uint32_t",
-                "function": "Maximum filling duration (s)"
+                "function": "Test parameter 07"
             },
             "6e08": {
-                "name": "DATA_YEAR",
+                "name": "PARAMETER_08",
                 "data_type": "string",
                 "max_length": 32,
-                "function": "Date/time associated with the test/report"
+                "function": "Test parameter 08"
             },
             "6e09": {
-                "name": "USERNAME",
+                "name": "PARAMETER_09",
                 "data_type": "string",
                 "max_length": 32,
-                "function": "Operator/user name"
+                "function": "Test parameter 09"
             },
             "6e0a": {
-                "name": "USER_ID",
+                "name": "PARAMETER_10",
                 "data_type": "string",
                 "max_length": 32,
-                "function": "Operator/user ID"
+                "function": "Test parameter 10"
             },
             "6e0b": {
-                "name": "EQUIPMENT_ID",
+                "name": "PARAMETER_11",
                 "data_type": "string",
                 "max_length": 16,
-                "function": "Identifies equipment/glove/equipment reference associated with the test"
+                "function": "Test parameter 11"
             },
             "6e0c": {
-                "name": "PORT_NUM",
+                "name": "PARAMETER_12",
                 "data_type": "string",
                 "max_length": 10,
-                "function": "Port identifier associated with the test"
+                "function": "Test parameter 12"
             },
             "6e0d": {
-                "name": "COMMAND_REQUEST",
+                "name": "COMMAND",
                 "data_type": "uint8_t",
-                "function": "Main A"
+                "function": "Device command"
             }
         }
     },
 # READ-WRITE
     "6e10": {
-        "name": "Configuration/test report",
-        "function": "Device configuration and reading current/saved test data",
+        "name": "Device Data Service",
+        "function": "Device configuration and test data",
         "characteristics": {
             "6e11": {
-                "name": "DEV_AUTO_SHUTOFF_TIME",
+                "name": "CONFIGURATION_01",
                 "data_type": "uint16_t",
-                "function": "Automatic Shutdown Timeout"
+                "function": "Configuration field 01"
             },
             "6e12": {
-                "name": "DEV_NAME",
+                "name": "CONFIGURATION_02",
                 "data_type": "string",
-                "function": "Device Name"
+                "function": "Configuration field 02"
             },
             "6e13": {
-                "name": "REPORT_SER_NUMBER",
+                "name": "CONFIGURATION_03",
                 "data_type": "uint32_t",
-                "function": "Controls and reports Test Report Serial Number"
+                "function": "Configuration field 03"
             },
             "6e14": {
-                "name": "INFL_SEAL_PRES_AVG",
+                "name": "CONFIGURATION_04",
                 "data_type": "float32",
-                "function": "Required Inflatable Seal Pressure"
+                "function": "Pressure configuration"
             },
             "6e15": {
-                "name": "BMP_CAL_MF_CF",
+                "name": "CONFIGURATION_05",
                 "data_type": "2floats",
-                "function": "BMP Pressure Caliberation Coefficients"
+                "function": "Configuration field 05"
             },
             "6e2a": {
-                "name": "BATTERY_LOW_LIMIT",
+                "name": "CONFIGURATION_07",
                 "data_type": "uint8_t",
-                "function": "Minimum acceptable battery percentage"
+                "function": "Configuration field 07"
             },
 # READ
             "6e16": {
@@ -125,7 +125,7 @@ KNOWN_SERVICES = {
                 "data_type": "uint8_t"
             },
             "6e18": {
-                "name": "Relative Glove Pressure (Pa)",
+                "name": "Pressure (Pa)",
                 "data_type": "float32"
             },
             "6e19": {
@@ -133,39 +133,39 @@ KNOWN_SERVICES = {
                 "data_type": "uint8_t"
             },
             "6e1a": {
-                "name": "Current stage function",
+                "name": "Device status",
                 "data_type": "string"
             },
             "6e1b": {
-                "name": "Current test result",
+                "name": "Test result",
                 "data_type": "string"
             },
             "6e1c": {
-                "name": "Seal pressure (Pa)",
+                "name": "Test field 01",
                 "data_type": "float32"
             },
             "6e1d": {
-                "name": "Pressure at the beginning of stabilising (Pa)",
+                "name": "Test field 02",
                 "data_type": "float32"
             },
             "6e1e": {
-                "name": "Pressure at the end of stabilising (Pa)",
+                "name": "Test field 03",
                 "data_type": "float32"
             },
             "6e1f": {
-                "name": "Pressure at the end hold (Pa)",
+                "name": "Test field 05",
                 "data_type": "float32"
             },
             "6e20": {
-                "name": "Filling duration (s)",
+                "name": "Test field 06",
                 "data_type": "uint32_t"
             },
             "6e21": {
-                "name": "Stabilising duration (s)",
+                "name": "Test field 07",
                 "data_type": "uint32_t"
             },
             "6e22": {
-                "name": "Hold duration (s)",
+                "name": "Test field 08",
                 "data_type": "uint32_t"
             },
             "6e23": {
@@ -173,19 +173,19 @@ KNOWN_SERVICES = {
                 "data_type": "uint32_t"
             },
             "6e24": {
-                "name": "Tester IDs",
+                "name": "User IDs",
                 "data_type": "string"
             },
             "6e25": {
-                "name": "Date/Time stored with the report",
+                "name": "Date/time",
                 "data_type": "string"
             },
             "6e26": {
-                "name": "Operator username",
+                "name": "Username",
                 "data_type": "string"
             },
             "6e27": {
-                "name": "Operator ID",
+                "name": "User ID",
                 "data_type": "string"
             },
             "6e28": {
@@ -193,15 +193,15 @@ KNOWN_SERVICES = {
                 "data_type": "string"
             },
             "6e29": {
-                "name": "Port Number",
+                "name": "Test field 09",
                 "data_type": "string"
             },
             "6e30": {
-                "name": "Pressure at the beginning of hold (s)",
+                "name": "Test field 04",
                 "data_type": "float32"
             },
             "6e31": {
-                "function": "Transfers stored BMP pressure graph to the app in chunks",
+                "function": "Transfers stored pressure graph data to the app",
                 "data_type": "binary"
             },
 
@@ -256,7 +256,7 @@ KNOWN_SERVICES = {
         "characteristics": {
             "6e51": {
                 "function": "Payload string",
-                "format": "Battery|Pressure|Temperature|DeviceStatus|TestStatus|SealPressure|StblStart|StblEnd|HoldEnd|HoldStart|FillTime|StblTime|HoldTime|TotalTime"
+                "format": "Battery|Pressure|Temperature|DeviceStatus|TestStatus|TestField01|TestField02|TestField03|TestField05|TestField04|TestField06|TestField07|TestField08|TotalTime"
                 }
         }
     },
@@ -266,7 +266,16 @@ KNOWN_SERVICES = {
     
 }
 BASE_SUFFIX = "00001000800000805f9b34fb"
-WIFI_UUIDS = ["6e32", "6e33", "6e34", "6e35", "6e36", "6e37"]
+WIFI_UUIDS = [
+    "6e32",
+    "6e33",
+    "6e34",
+    "6e35",
+    "6e36",
+    "6e37",
+    "6e38",
+    "6e39",
+]
 
 def normalize(uuid):
     if uuid is None:

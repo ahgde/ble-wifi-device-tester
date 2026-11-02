@@ -10,6 +10,9 @@ from PySide6.QtWidgets import (
     QDateTimeEdit,
 )
 
+from datetime import datetime
+from api.ble.protocol import KNOWN_SERVICES
+
 TEST_PARAMETER_DEFAULTS = {
     "6e01": "500.0",
     "6e02": "25",
@@ -25,7 +28,7 @@ TEST_PARAMETER_DEFAULTS = {
 }
 
 class ParameterFieldWidget(QWidget):
-    def __init__(self, uuid, label_text, unit_text="", validator=None, max_length=None, parent=None):
+    def __init__(self, uuid, label_text, unit_text="", parameter_uuid = None, validator=None, max_length=None, parent=None):
         super().__init__(parent)
         self.uuid = uuid
         self.setObjectName("parameterFieldWidget")
@@ -126,7 +129,6 @@ class ParameterGroupWidget(QWidget):
     def add_field(self, field_widget):
         self.fields_layout.addWidget(field_widget)
 
-
 class ParametersWindow(QWidget):
     def __init__(self, session, anchor_button, parent=None):
         super().__init__(parent, Qt.WindowType.Popup)
@@ -143,43 +145,35 @@ class ParametersWindow(QWidget):
         left_column.setSpacing(8)
 
         self.pressure_field = ParameterFieldWidget(
-            "6e01", "Target glove/test Pressure", "Pa",
-            validator=QDoubleValidator(-500.0, 10000.0, 3),
-        )
+            "6e01", "Pressure", "Pa",
+            validator=QDoubleValidator(-500.0, 10000.0, 3),)
         self.temperature_field = ParameterFieldWidget(
-            "6e02", "Configured Test Temperature", "\u00b0C",
-            validator=QDoubleValidator(-25.0, 50.0, 3),
-        )
-        self.hold_time_field = ParameterFieldWidget(
-            "6e03", "Hold Duration", "s",
-            validator=QIntValidator(0, 18000),
-        )
-        self.stable_time_field = ParameterFieldWidget(
-            "6e04", "Stabilisation Duration", "s",
-            validator=QIntValidator(0, 18000),
-        )
-        self.delta_pressure_field = ParameterFieldWidget(
-            "6e05", "Max Pressure Loss (Hold)", "Pa",
-            validator=QDoubleValidator(-1000.0, 1000.0, 3),
-        )
-        self.stable_pressure_field = ParameterFieldWidget(
-            "6e06", "Allowed Pressure Reduction", "Pa",
-            validator=QDoubleValidator(-1000.0, 1000.0, 3),
-        )
-        self.fill_safety_time_field = ParameterFieldWidget(
-            "6e07", "Max Filling Duration", "s",
-            validator=QIntValidator(0, 18000),
-        )
+            "6e02", "Temperature", "\u00b0C",
+            validator=QDoubleValidator(-25.0, 50.0, 3),)
+        self.parameter_03_field = ParameterFieldWidget(
+            "6e03", "Parameter 03", "s",
+            validator=QIntValidator(0, 18000),)
+        self.parameter_04_field = ParameterFieldWidget(
+            "6e04", "Parameter 04", "s",
+            validator=QIntValidator(0, 18000),)
+        self.parameter_05_field = ParameterFieldWidget(
+            "6e05", "Parameter 05", "Pa",
+            validator=QDoubleValidator(-1000.0, 1000.0, 3),)
+        self.parameter_06_field = ParameterFieldWidget(
+            "6e06", "Parameter 06", "Pa",
+            validator=QDoubleValidator(-1000.0, 1000.0, 3),)
+        self.parameter_07_field = ParameterFieldWidget(
+            "6e07", "Parameter 07", "s",
+            validator=QIntValidator(0, 18000),)
 
         self.left_fields = [
             self.pressure_field,
             self.temperature_field,
-            self.hold_time_field,
-            self.stable_time_field,
-            self.delta_pressure_field,
-            self.stable_pressure_field,
-            self.fill_safety_time_field,
-        ]
+            self.parameter_03_field,
+            self.parameter_04_field,
+            self.parameter_05_field,
+            self.parameter_06_field,
+            self.parameter_07_field,]
 
         for field in self.left_fields:
             left_column.addWidget(field)
@@ -189,37 +183,26 @@ class ParametersWindow(QWidget):
         right_column = QVBoxLayout()
         right_column.setSpacing(10)
 
-        self.date_time_field = DateTimeParameterFieldWidget(
-            "6e08", "Date/time"
-        )
+        self.date_time_field = DateTimeParameterFieldWidget("6e08", "Date/time")
 
-        self.user_group = ParameterGroupWidget("User details")
-        self.username_field = ParameterFieldWidget(
-            "6e09", "Username", "", max_length=32,
-        )
-        self.user_id_field = ParameterFieldWidget(
-            "6e0a", "User ID", "", max_length=32,
-        )
+        self.user_group = ParameterGroupWidget("User information")
+        self.username_field = ParameterFieldWidget("6e09", "Username", "", max_length=32,)
+        self.user_id_field = ParameterFieldWidget("6e0a", "User ID", "", max_length=32,)
         self.user_group.add_field(self.username_field)
         self.user_group.add_field(self.user_id_field)
 
-        self.device_group = ParameterGroupWidget("Device details")
-        self.equipment_id_field = ParameterFieldWidget(
-            "6e0b", "Equipment ID", "", max_length=16,
-        )
-        self.port_num_field = ParameterFieldWidget(
-            "6e0c", "Port Number", "", max_length=10,
-        )
+        self.device_group = ParameterGroupWidget("Additional information")
+        self.equipment_id_field = ParameterFieldWidget("6e0b", "Equipment ID", "", max_length=16,)
+        self.parameter_12_field = ParameterFieldWidget("6e0c", "Parameter 12", "", max_length=10,)
         self.device_group.add_field(self.equipment_id_field)
-        self.device_group.add_field(self.port_num_field)
+        self.device_group.add_field(self.parameter_12_field)
 
         self.right_fields = [
             self.date_time_field,
             self.username_field,
             self.user_id_field,
             self.equipment_id_field,
-            self.port_num_field,
-        ]
+            self.parameter_12_field,]
 
         for field in self._all_fields():
             if isinstance(field, ParameterFieldWidget):
@@ -258,6 +241,7 @@ class ParametersWindow(QWidget):
             value = field.value()
             if not value:
                 value = TEST_PARAMETER_DEFAULTS.get(field.uuid, "")
+            values["6e08"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             values[field.uuid] = value
 
         self.session.save_parameters(values)
@@ -269,8 +253,6 @@ class ParametersWindow(QWidget):
 
         self._load_saved_values()
 
-        anchor_point = self.anchor_button.mapToGlobal(
-            self.anchor_button.rect().bottomLeft()
-        )
+        anchor_point = self.anchor_button.mapToGlobal(self.anchor_button.rect().bottomRight())
         self.move(anchor_point.x() - self.width(), anchor_point.y())
         self.show()

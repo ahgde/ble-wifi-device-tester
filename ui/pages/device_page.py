@@ -1,6 +1,7 @@
 from qasync import asyncSlot
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QRectF
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -91,10 +92,7 @@ class DeviceButton(QPushButton):
             self.transport_button.setProperty("transport", transport)
         self.address_label.setText(str(address))
         battery = session.latest_values.get("battery")
-        if battery is None:
-            self.battery_label.setText("Battery: --")
-        else:
-            self.battery_label.setText(f"Battery: {battery}%")
+        self._update_battery_icon(battery)
         state_name = session.state.name
         self.state_button.setText(state_name.replace("_", " "))
         self.state_button.setProperty("state", state_name)
@@ -104,6 +102,47 @@ class DeviceButton(QPushButton):
             f"Session: {session.session_id}\n"
             f"Address/IP: {address}\n"
             f"State: {state_name}")
+
+    def _update_battery_icon(self, battery):
+        pixmap = QPixmap(44, 24)
+        pixmap.fill(Qt.GlobalColor.transparent)
+
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        outline = QColor("#2B656B")
+        painter.setPen(QPen(outline, 2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(QRectF(2, 4, 34, 16), 3, 3)
+        painter.drawRoundedRect(QRectF(37, 9, 4, 6), 1, 1)
+
+        if battery is None:
+            painter.setPen(outline)
+            painter.drawText(
+                QRectF(2, 4, 34, 16),
+                Qt.AlignmentFlag.AlignCenter,
+                "?")
+        else:
+            painter.setPen(outline)
+            painter.drawText(
+                QRectF(2, 4, 34, 16),
+                Qt.AlignmentFlag.AlignCenter,
+                f"{int(battery)}")
+            level = max(0, min(100, int(battery)))
+            if level < 20:
+                fill = QColor("#F67474")
+            elif level < 50:
+                fill = QColor("#FCDE70")
+            else:
+                fill = QColor("#8BFC8F")
+
+            fill_width = 26 * level / 100
+            if fill_width > 0:
+                painter.fillRect(QRectF(5, 7, fill_width, 10), fill)
+
+        painter.end()
+        self.battery_label.setPixmap(pixmap)
+        self.battery_label.setToolTip("Battery level unknown" if battery is None else f"Battery: {level}%")
 
     def set_active(self, active):
         self.setProperty("active", active)
@@ -123,9 +162,6 @@ class DevicePage(QWidget):
 
     def __init__(self, session_manager=None, ble_scanner_window=None, wss_scanner_window=None, parent=None):
         super().__init__(parent)
-
-        self.setObjectName("devicePage")
-
         self.session_manager = session_manager
         self.ble_scanner_window = ble_scanner_window
         self.wss_scanner_window = wss_scanner_window
@@ -142,7 +178,7 @@ class DevicePage(QWidget):
         title.setObjectName("panelTitleBar")
 
         title_layout = QVBoxLayout(title)
-        title_layout.setContentsMargins(12, 8, 12, 8)
+        title_layout.setContentsMargins(0,0,0,0)
 
         title_label = QLabel("Device selector")
         title_label.setObjectName("panelTitleLabel")
@@ -161,7 +197,7 @@ class DevicePage(QWidget):
         self.scroll_content.setObjectName("panelContent")
 
         self.device_layout = QVBoxLayout(self.scroll_content)
-        self.device_layout.setContentsMargins(12, 10, 12, 10)
+        self.device_layout.setContentsMargins(0,0,0,0)
         self.device_layout.setSpacing(8)
         self.device_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
@@ -172,10 +208,10 @@ class DevicePage(QWidget):
         bottom_bar.setObjectName("deviceBottomBar")
 
         bottom_layout = QHBoxLayout(bottom_bar)
-        bottom_layout.setContentsMargins(8, 8, 8, 8)
+        bottom_layout.setContentsMargins(0,0,0,0)
         bottom_layout.setSpacing(8)
 
-        self.connect_button = QPushButton("Connect new\ndevice")
+        self.connect_button = QPushButton("Scan BLE")
         self.connect_button.setObjectName("connectNewDeviceButton")
         self.connect_button.clicked.connect(self._open_ble_scanner)
 
@@ -184,12 +220,18 @@ class DevicePage(QWidget):
         self.wss_button.clicked.connect(self._open_wss_scanner)
 
         self.remove_button = QPushButton("Disconnect")
+        self.remove_button.setObjectName("removeSelectedDeviceButton")
         self.remove_button.setObjectName("disconnectSelectedDeviceButton")
         self.remove_button.clicked.connect(self._remove_selected)
         self.remove_button.setEnabled(False)
         self.remove_button.setVisible(False)
 
+        self.connect_button.setFixedHeight(60)
+        self.wss_button.setFixedHeight(60)
+        self.remove_button.setFixedHeight(60)
+
         bottom_layout.addWidget(self.connect_button, 1)
+        bottom_layout.addWidget(self.wss_button, 1)
         bottom_layout.addWidget(self.remove_button, 1)
 
         layout.addWidget(bottom_bar)

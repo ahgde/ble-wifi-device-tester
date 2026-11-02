@@ -105,5 +105,4 @@ class GraphPage(QWidget):
         self.time_values.clear()
 
         self.graph_curve.clear()
-
         self.graph_widget.enableAutoRange(axis=pg.ViewBox.XYAxes, enable=True)

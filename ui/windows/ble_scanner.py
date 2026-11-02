@@ -71,7 +71,7 @@ class BLEScannerWidget(QWidget):
         self._scan_was_running_before_pause = False
 
         self.setObjectName("BLEScannerWidget")
-        self.setWindowTitle("WS Scanner")
+        self.setWindowTitle("BLE Scanner")
         self.resize(700, 400)
 
         layout = QVBoxLayout(self)
@@ -80,7 +80,7 @@ class BLEScannerWidget(QWidget):
 
         title_widget = QWidget()
         title_widget.setObjectName("panelTitleBar")
-        title_widget.setFixedHeight(40)
+        title_widget.setMaximumHeight(70)
         title_layout = QHBoxLayout(title_widget)
         title_layout.setContentsMargins(10, 4, 10, 4)
         title_layout.setSpacing(6)
@@ -91,7 +91,7 @@ class BLEScannerWidget(QWidget):
         address_header.setObjectName("panelTitleLabel")
 
         self.scan_button = QPushButton("Scan")
-        self.scan_button.setFixedWidth(90)
+        self.scan_button.setMaximumWidth(190)
         self.scan_button.clicked.connect(self.toggle_scan)
 
         title_layout.addWidget(name_header, 3)
@@ -110,6 +110,7 @@ class BLEScannerWidget(QWidget):
             return
         self.scanning = True
         self.scan_task = asyncio.create_task(self.scan_loop())
+        self._refresh_button()
 
     async def stop_scan(self):
         if not self.scanning:
@@ -125,6 +126,9 @@ class BLEScannerWidget(QWidget):
                 pass
             except Exception:
                 pass
+        if self.scan_task is task:
+            self.scan_task = None
+        self._refresh_button()
 
     @asyncSlot()
     async def toggle_scan(self):
@@ -132,7 +136,13 @@ class BLEScannerWidget(QWidget):
             await self.stop_scan()
         else:
             self.start_scan()
-        self.scan_button.setText("Stop Scan" if self.scanning else "Scan")
+
+    def _refresh_button(self):
+        scanning = self.scanning and self.scan_task is not None and not self.scan_task.done()
+        if scanning:
+            self.scan_button.setText("Stop Scanning")
+        else:
+            self.scan_button.setText("Start Scan")
 
     @asynccontextmanager
     async def _paused_scan(self):
@@ -162,7 +172,7 @@ class BLEScannerWidget(QWidget):
                         self.add_device(device)
 
                     await asyncio.gather(
-                        ble_scan(on_scan, sleep_time=3),
+                        ble_scan(on_scan),
                         return_exceptions=True
                         )
                 except asyncio.CancelledError:
@@ -179,7 +189,7 @@ class BLEScannerWidget(QWidget):
         finally:
             self.scanning = False
             self.scan_task = None
-            self.scan_button.setText("Scan")
+            self._refresh_button()
 
     def remove_device(self, address):
         count = self.devices_list.count()
