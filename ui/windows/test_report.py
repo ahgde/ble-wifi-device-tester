@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, QBuffer, QByteArray, QIODevice
+from PySide6.QtCore import Qt, QBuffer, QByteArray, QIODevice, Slot
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -16,28 +16,29 @@ import pyqtgraph as pg
 
 
 REPORT_DISPLAY_FIELDS = [
-    ("rfid", "RFID UUID", ""),
-    ("battery", "Battery Percentage", "%"),
-    ("pressure", "Pressure", "Pa"),
-    ("temperature", "Temperature", "°C"),
-    ("device_status", "Device Status", ""),
-    ("test_status", "Test Result", ""),
-    ("test_field_01", "Test Field 01", ""),
-    ("test_field_02", "Test Field 02", ""),
-    ("test_field_03", "Test Field 03", ""),
-    ("test_field_04", "Test Field 04", ""),
-    ("test_field_05", "Test Field 05", ""),
-    ("test_field_06", "Test Field 06", ""),
-    ("test_field_07", "Test Field 07", ""),
-    ("test_field_08", "Test Field 08", ""),
-    ("total_time", "Total Elapsed Time", "s"),
-    ("tester_ids", "User IDs", ""),
+    ("val_01", "Val 01", ""),
+    ("val_02", "Val 02", ""),
+    ("val_03", "Val 03", ""),
+    ("val_04", "Val 04", ""),
+    ("val_05", "Val 05", ""),
+    ("status_01", "Status 01", ""),
+    ("status_02", "Status 02", ""),
+    ("val_06", "Val 06", ""),
+    ("val_07", "Val 07", ""),
+    ("val_08", "Val 08", ""),
+    ("val_09", "Val 09", ""),
+    ("val_10", "Val 10", ""),
+    ("val_11", "Val 11", ""),
+    ("val_12", "Val 12", ""),
+    ("val_13", "Val 13", ""),
+    ("val_14", "Val 14", ""),
+    ("val_15", "Val 15", ""),
     ("date_time", "Date/Time", ""),
     ("username", "Username", ""),
     ("user_id", "User ID", ""),
     ("equipment_id", "Equipment ID", ""),
-    ("test_field_09", "Test Field 09", ""),
-    ("report_serial", "Report ID", "")
+    ("port_num", "Port Number", ""),
+    ("report_id", "Report ID", "")
 ]
 
 
@@ -115,14 +116,14 @@ class ReportGraphWidget(QWidget):
         content_layout.setSpacing(8)
 
         self.graph_widget = pg.PlotWidget()
-        self.graph_widget.setObjectName("pressureGraph")
+        self.graph_widget.setObjectName("valueGraph")
         self.graph_widget.setMinimumHeight(350)
         self.graph_widget.setBackground("#163C41")
-        self.graph_widget.setLabel("left", "Pressure", units="Pa")
-        self.graph_widget.setLabel("bottom", "Total time", units= "s")
+        self.graph_widget.setLabel("left", "Val 01")
+        self.graph_widget.setLabel("bottom", "Val 02")
         self.graph_widget.showGrid(x=True, y=True, alpha=0.25)
         self.graph_widget.setMouseEnabled(x=False, y=False)
-        self.graph_widget.setObjectName("pressureGraph")
+        self.graph_widget.setObjectName("valueGraph")
         self.graph_widget.setProperty("selected", False)
         self.graph_widget.setStyleSheet("")
         self._selected = False
@@ -331,7 +332,7 @@ class TestReportWindow(QWidget):
         for field_name, title_text, unit in REPORT_DISPLAY_FIELDS:
             field = ReportFieldWidget(title_text, unit)
             field.setObjectName("testFieldWidget")
-            field.set_value(self.report_values.get(field_name))
+            field.set_value(self._display_report_value(field_name, self.report_values.get(field_name)))
             self.fields[field_name] = field
             content_layout.addWidget(field)
 
@@ -360,62 +361,60 @@ class TestReportWindow(QWidget):
         layout.addWidget(self.scroll_area)
         if self.session is not None:
             self.session.report_changed.connect(self.set_report_data)
+            self.session.session_changed.connect(self._refresh_buttons)
         self._update_report_header()
+        self._refresh_buttons()
+
+    def _refresh_buttons(self):
+        if self.session is None:
+            self.request_button.setEnabled(False)
+            return
+        connected = self.session.has_transport
+        running = self.session._test_running
+        self.request_button.setEnabled(connected and not running)
 
     def _update_report_header(self):
-        if self.read_only:
-            device_name = self.report_data.get("device_name") or "Unknown device"
-        else:
-            device_name = self.session.name if self.session is not None else "Unknown device"
-        self.title_label.setText(f"Report for {device_name}")
+        self.title_label.setText("Report")
         result = self._get_test_result()
         if result == "fail":
             self.test_result_label.setText("Test Failed")
         elif result == "aborted":
-            self.test_result_label.setText("Test Aborted")
+             self.test_result_label.setText(f"Test Aborted")
         elif result == "pass":
-            self.test_result_label.setText("Test Pass")
+            self.test_result_label.setText(f"Test Pass")      
         else:
-            self.test_result_label.setText("...")
+             self.test_result_label.setText(f"...")      
         self.title.setProperty("result", result)
         self.title.style().unpolish(self.title)
         self.title.style().polish(self.title)
         self.title.update()
 
     def _get_test_result(self):
-        status = self.report_values.get("test_status", "")
-        if status == "Test_Pass":
+        status = self.report_values.get("status_02", "")
+        if status == "Result 01":
             return "pass"
-        elif status == "abort":
+        elif status == "Result 03":
             return "aborted"
-        elif status not in (
-            None,
-            "",
-            "Standby",
-            "New_test",
-            "Ready for testing",
-            "Test in Progress",
-        ):
+        elif status == "Result 02":
             return "fail"
         return "..."
 
-    def _display_test_status(self, status):
-        if status == "Test_Pass":
-            return "Passed"
-        if status == "abort":
-            return "Aborted"
-        if status in ("Test in Progress", "New_test", "Ready for testing"):
-            return "In Progress"
-        if status in (None, "", "Standby"):
-            return "Idle"
-        return "Failed"
-
-    def _display_device_status(self, status):
-        if status in (None, "", "Standby"):
-            return "Idle"
-        if status in ("Complete", "Test_Pass"):
-            return "Complete"
-        return "In Progress"
+    def _display_report_value(self, field_name, value):
+        if field_name == "status_02":
+            if value == "Result 01":
+                return "Passed"
+            if value == "Result 03":
+                return "Aborted"
+            return "Failed" if value == "Result 02" else None
+        if field_name == "status_01":
+            if value == "Status 05":
+                return "Idle"
+            if value == "Status 04":
+                return "Complete"
+            if value == "Status 06":
+                return "Failed"
+            return "Active" if value not in (None, "") else None
+        return value
 
     def set_report_data(self, report_data):
         self.report_data = report_data or {}
@@ -423,12 +422,7 @@ class TestReportWindow(QWidget):
         self.graph_samples = self.report_data.get("graph_values", [])
         self.graph_sample_period = self.report_data.get("sample_period", 500)
         for field_name, field in self.fields.items():
-            value = self.report_values.get(field_name)
-            if field_name == "test_status":
-                value = self._display_test_status(value)
-            elif field_name == "device_status":
-                value = self._display_device_status(value)
-            field.set_value(value)
+            field.set_value(self._display_report_value(field_name, self.report_values.get(field_name)))
         self.graph_widget.samples = list(self.graph_samples or [])
         self.graph_widget.sample_period = self.graph_sample_period / 1000.0
         self.graph_widget._plot_graph()
@@ -448,8 +442,8 @@ class TestReportWindow(QWidget):
         finally:
             self.request_button.setEnabled(True)
 
-    @asyncSlot()
-    async def _save_report(self):
+    @Slot()
+    def _save_report(self):
         if self.session is None:
             QMessageBox.warning(self, "Save Report", "No device session is attached.")
             return
@@ -483,7 +477,7 @@ class TestReportWindow(QWidget):
                 return
         self.save_button.setEnabled(False)
         try:
-            saved = await self.session.save_test_report(report, overwrite=overwrite, new_report=new_report)
+            saved = self.session.save_test_report(report, overwrite=overwrite, new_report=new_report)
             if not saved:
                 QMessageBox.warning(self, "Save Report", "The report could not be saved.")
                 return

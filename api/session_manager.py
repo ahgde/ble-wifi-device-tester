@@ -102,7 +102,6 @@ class DeviceSessionManager(QObject):
 
     def find_by_ble_address(self, address):
         session_id = self.ble_sessions.get(address)
-        print(f"session found: {self.sessions.get(session_id)}")
         if session_id is None:
             return None
         return self.sessions.get(session_id)

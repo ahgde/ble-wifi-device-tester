@@ -18,8 +18,7 @@ async def scan(on_found, sleep_time=10):
             "rssi": advertisement.rssi,
             "advertised_uuids": advertisement.service_uuids,
             "uuids": [],
-            "type": "BLE",
-        }
+            "type": "BLE",}
         on_found(device_info)
 
     def on_scanned(device, advertisement):
@@ -42,3 +41,4 @@ async def scan(on_found, sleep_time=10):
 async def stop_scan():
     if _scan_stopped_event is not None and not _scan_stopped_event.is_set():
         _scan_stopped_event.set()
+        

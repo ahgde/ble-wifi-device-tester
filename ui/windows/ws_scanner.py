@@ -24,7 +24,7 @@ class WSSDeviceRow(QWidget):
     connection_requested = Signal(str)
     size_hint_changed = Signal()
 
-    def __init__(self, device, parent=None):
+    def __init__(self, device, display_name="Device", parent=None):
         super().__init__(parent)
 
         self.device = device
@@ -45,7 +45,8 @@ class WSSDeviceRow(QWidget):
         self.expand_button.setFixedSize(20, 20)
         self.expand_button.toggled.connect(self._toggle_details)
 
-        self.name_label = QLabel(device.get("display_id") or device.get("name") or "Unknown WSS Server")
+        self.display_name = display_name
+        self.name_label = QLabel(display_name)
         self.name_label.setObjectName("deviceNameLabel")
 
         self.ip_label = QLabel(device.get("ip", ""))
@@ -69,13 +70,7 @@ class WSSDeviceRow(QWidget):
         details_layout.setContentsMargins(26, 4, 4, 8)
         details_layout.setSpacing(3)
 
-        self.path_label = QLabel()
-        self.display_id_label = QLabel()
-        self.tls_hostname_label = QLabel()
-        self.server_label = QLabel()
-
-        details_layout.addWidget(self.path_label)
-        details_layout.addWidget(self.server_label)
+        details_layout.addWidget(QLabel("Additional details hidden"))
 
         self.details_widget.hide()
 
@@ -86,11 +81,9 @@ class WSSDeviceRow(QWidget):
 
     def update_device(self, device):
         self.device = device
-        self.name_label.setText(device.get("display_id") or device.get("name") or "Unknown WSS Server")
+        self.name_label.setText(self.display_name)
         self.ip_label.setText(device.get("ip", ""))
         self.port_label.setText(str(device.get("port", "")))
-        self.path_label.setText(f"Path: {device.get('path') or '--'}")
-        self.server_label.setText(f"mDNS Hostname: {device.get('server') or '--'}")
 
     def _toggle_details(self, checked):
         self.expanded = checked
@@ -110,6 +103,7 @@ class WSScannerWidget(QWidget):
         self.scanning = False
         self.scan_task = None
         self.seen_addresses = set()
+        self.device_labels = {}
         self.connecting_address = None
 
         self.setObjectName("scannerWidget")
@@ -129,9 +123,9 @@ class WSScannerWidget(QWidget):
         title_layout.setSpacing(6)
 
         expand_header = QLabel("")
-        display_header = QLabel("Display ID")
+        display_header = QLabel("Device")
         display_header.setObjectName("panelTitleLabel")
-        ip_header = QLabel("Tester IP")
+        ip_header = QLabel("Address")
         ip_header.setObjectName("panelTitleLabel")
         port_header = QLabel("Port")
         port_header.setObjectName("panelTitleLabel")
@@ -222,7 +216,9 @@ class WSScannerWidget(QWidget):
                     return
                 self.seen_addresses.add(ip)
                 self.add_device(device)
-            await scan(on_scan)
+            def on_remove(ip):
+                self.remove_device(ip)
+            await scan(on_scan, on_removed = on_remove)
         except asyncio.CancelledError:
             pass
         except Exception as error:
@@ -240,8 +236,10 @@ class WSScannerWidget(QWidget):
         if existing_row is not None:
             existing_row.update_device(device)
             return
+        display_name = self.device_labels.setdefault(
+            ip, f"Device {len(self.device_labels) + 1:02d}")
         item = QListWidgetItem()
-        device_widget = WSSDeviceRow(device)
+        device_widget = WSSDeviceRow(device, display_name)
 
         self.devices_list.addItem(item) 
         self.devices_list.setItemWidget(item, device_widget)
@@ -251,6 +249,18 @@ class WSScannerWidget(QWidget):
         device_widget.connection_requested.connect(self.connect)
 
         self.connection_state(device_widget)
+
+    def remove_device(self, ip):
+        client = self.clients.get(ip)
+        if self._has_connection(client) or ip == self.connecting_address:
+            return
+        for index in range(self.devices_list.count() - 1, -1, -1):
+            item = self.devices_list.item(index)
+            row = self.devices_list.itemWidget(item)
+            if isinstance(row, WSSDeviceRow) and row.device.get("ip") == ip:
+                self.devices_list.takeItem(index)
+                self.seen_addresses.discard(ip)
+                return
 
     def find_device_row(self, ip):
         for index in range(self.devices_list.count()):
@@ -343,3 +353,4 @@ class WSScannerWidget(QWidget):
     def closeEvent(self, event):
         asyncio.ensure_future(self.stop_scan())
         super().closeEvent(event)
+    

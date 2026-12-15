@@ -22,7 +22,7 @@ from api.ble.lock import ble_lock
 class DeviceRow(QWidget):
     connection_requested = Signal(str)
 
-    def __init__(self, device, parent=None):
+    def __init__(self, device, display_name="Device", parent=None):
         super().__init__(parent)
         self.device = device
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -31,11 +31,7 @@ class DeviceRow(QWidget):
         layout.setContentsMargins(10, 4, 10, 4)
         layout.setSpacing(6)
 
-        device_name = device.get("name") or "Unknown Device"
-        self.has_name = bool(device.get("name") and device.get("name") != "Unknown Device")
-        self.device_name = device_name
-
-        self.name_label = QLabel(self.device_name)
+        self.name_label = QLabel(display_name)
         self.name_label.setObjectName("deviceNameLabel")
         self.address_label = QLabel(device.get("address", ""))
         self.address_label.setObjectName("deviceAddressLabel")
@@ -65,6 +61,7 @@ class BLEScannerWidget(QWidget):
         self.scanning = False
         self.scan_task = None
         self.seen_addresses = set()
+        self.device_labels = {}
         self.device_services = {}
         self.connecting_addresses = set()
         self._pause_count = 0
@@ -85,7 +82,7 @@ class BLEScannerWidget(QWidget):
         title_layout.setContentsMargins(10, 4, 10, 4)
         title_layout.setSpacing(6)
 
-        name_header = QLabel("Device name")
+        name_header = QLabel("Device")
         name_header.setObjectName("panelTitleLabel")
         address_header = QLabel("Address")
         address_header.setObjectName("panelTitleLabel")
@@ -215,30 +212,19 @@ class BLEScannerWidget(QWidget):
 
         existing_row = self.find_device_row(address)
         if existing_row is not None:
-            device_name = device.get("name", "") or "Unknown Device"
             existing_row.device = device
-            existing_row.device_name = device_name
-            existing_row.name_label.setText(device_name)
-            existing_row.has_name = device_name != "Unknown Device"   
             existing_row.address_label.setText(address)
             self.seen_addresses.add(address)
             return
 
         self.seen_addresses.add(address)
-        device_name = device.get("name")
-        has_name = bool(device_name and device_name != "Unknown Device")
+        device_name = self.device_labels.setdefault(
+            address, f"Device {len(self.device_labels) + 1:02d}")
         insert_index = self.devices_list.count()
-
-        if has_name:
-            for index in range(self.devices_list.count()):
-                existing_widget = self.devices_list.itemWidget(self.devices_list.item(index))
-                if isinstance(existing_widget, DeviceRow) and not existing_widget.has_name:
-                    insert_index = index
-                    break
 
         item = QListWidgetItem()
         self.devices_list.insertItem(insert_index, item)
-        device_widget = DeviceRow(device)
+        device_widget = DeviceRow(device, device_name)
         item.setSizeHint(device_widget.sizeHint())
         self.devices_list.setItemWidget(item, device_widget)
         device_widget.connection_requested.connect(self.connect)
@@ -289,46 +275,35 @@ class BLEScannerWidget(QWidget):
     @asyncSlot(str)
     async def connect(self, address):
         client = self.ble_clients.get(address)
-
         if client and client.is_connected:
             await self.disconnect(address)
             return
-
         if address in self.connecting_addresses:
             return
-
         row = self.find_device_row(address)
-
         if row is None or not self._is_row_valid(row):
             QMessageBox.warning(
                 self,
                 "Connection failed",
-                f"{address} is no longer available."
-            )
+                f"{address} is no longer available.")
             return
-
         device_info = dict(row.device)
         device_type = device_info.get("type") or "BLE"
-
         self.connecting_addresses.add(address)
         self.connection_state(row)
-
         async with self._paused_scan():
             try:
                 client, results = await ble_connect(address,self.handle_disconnect)
                 self.ble_clients[address] = client
                 self.active_address = address
                 self.connected_client.emit(client, address, results)
-
             except Exception as error:
                 self.ble_clients.pop(address, None)
                 self.device_services.pop(address, None)
-
                 QMessageBox.critical(
                     self,
                     "Connection failed",
-                    f"Could not connect to {address}:\n{error}"
-                )
+                    f"Could not connect to {address}:\n{error}")
             finally:
                 self.connecting_addresses.discard(address)
                 row = self.find_device_row(address)

@@ -2,51 +2,64 @@ from enum import Enum, auto
 import struct
 from PySide6.QtCore import QObject, Signal
 import asyncio
-from api.ble.protocol import WIFI_UUIDS
+from api.ble.protocol import WIFI_UUIDS, KNOWN_SERVICES, normalize, is_known
 from api.ble.lock import ble_lock
 from api.report_database import ReportDatabase
+import logging
 import uuid
+logger = logging.getLogger(__name__)
+
+class DeviceSessionLoggerAdapter(logging.LoggerAdapter):
+    def __init__(self, session):
+        super().__init__(logger, {})
+        self.session = session
+
+    def process(self, msg, kwargs):
+        extra = dict(kwargs.get("extra", {}))
+        extra["device_name"] = "Device"
+        kwargs["extra"] = extra
+        return msg, kwargs
 
 TEST_BLE_PAYLOAD_FIELDS = [
-    "battery",
-    "pressure",
-    "temperature",
-    "device_status",
-    "test_status",
-    "test_field_01",
-    "test_field_02",
-    "test_field_03",
-    "test_field_05",
-    "test_field_04",
-    "test_field_06",
-    "test_field_07",
-    "test_field_08",
-    "total_time",
+    "val_03",
+    "val_04",
+    "val_05",
+    "status_01",
+    "status_02",
+    "val_06",
+    "val_07",
+    "val_08",
+    "val_10",
+    "val_09",
+    "val_11",
+    "val_12",
+    "val_13",
+    "val_14",
 ]
 
 TEST_WSS_PAYLOAD_FIELDS = [
-    "device_id",
-    "rfid",
-    "battery",
-    "pressure",
-    "temperature",
-    "device_status",
-    "test_status",
-    "test_field_01",
-    "test_field_02",
-    "test_field_03",
-    "test_field_04",
-    "test_field_05",
-    "test_field_06",
-    "test_field_07",
-    "test_field_08",
-    "total_time",
-    "test_field_09",
+    "val_01",
+    "val_02",
+    "val_03",
+    "val_04",
+    "val_05",
+    "status_01",
+    "status_02",
+    "val_06",
+    "val_07",
+    "val_08",
+    "val_09",
+    "val_10",
+    "val_11",
+    "val_12",
+    "val_13",
+    "val_14",
+    "port_num",
     "equipment_id",
     "user_id",
     "username",
     "date_time",
-    "report_serial",
+    "report_id",
 ]
 
 TEST_PARAMETER_UUIDS = [
@@ -71,41 +84,43 @@ CONFIGURATION_UUIDS = [
     "6e14",
     "6e15",
     "6e2a",
+    "6e2c"
 ]
 
 WSS_CONFIGURATION_FIELDS = {
-    "6e11": ("CONFIG_01", "uint32"),
-    "6e12": ("CONFIG_02", "string"),
-    "6e13": ("CONFIG_03", "uint32"),
-    "6e14": ("CONFIG_04", "float32"),
-    "6e15_mf": ("CONFIG_05", "float32"),
-    "6e15_cf": ("CONFIG_06", "float32"),
-    "6e2a": ("CONFIG_07", "uint32"),
+    "6e12": ("Configuration 01", "string"),
+    "6e13": ("Configuration 02", "uint32"),
+    "6e11": ("Configuration 03", "uint32"),
+    "6e14": ("Configuration 04", "float32"),
+    "6e15_mf": ("Configuration 05", "float32"),
+    "6e15_cf": ("Configuration 06", "float32"),
+    "6e2a": ("Configuration 07", "uint32"),
+    "6e2c": ("Configuration 08", "uint8"),
 }
 
 REPORT_WSS_PAYLOAD_FIELDS = [
-    "device_id",
-    "rfid",
-    "battery",
-    "pressure",
-    "temperature",
-    "device_status",
-    "test_status",
-    "test_field_01",
-    "test_field_02",
-    "test_field_03",
-    "test_field_04",
-    "test_field_05",
-    "test_field_06",
-    "test_field_07",
-    "test_field_08",
-    "total_time",
-    "test_field_09",
+    "val_01",
+    "val_02",
+    "val_03",
+    "val_04",
+    "val_05",
+    "status_01",
+    "status_02",
+    "val_06",
+    "val_07",
+    "val_08",
+    "val_09",
+    "val_10",
+    "val_11",
+    "val_12",
+    "val_13",
+    "val_14",
+    "port_num",
     "equipment_id",
     "user_id",
     "username",
     "date_time",
-    "report_serial",
+    "report_id",
 ]
 
 WIFI_CONFIGURATION_UUIDS = [
@@ -117,51 +132,103 @@ WIFI_CONFIGURATION_UUIDS = [
 ]
 
 PARAMETER_FIELDS = {
-    "6e01": ("PARAMETER_01", "float32"),
-    "6e02": ("PARAMETER_02", "float32"),
-    "6e03": ("PARAMETER_03", "uint32"),
-    "6e04": ("PARAMETER_04", "uint32"),
-    "6e05": ("PARAMETER_05", "float32"),
-    "6e06": ("PARAMETER_06", "float32"),
-    "6e07": ("PARAMETER_07", "uint32"),
-    "6e08": ("PARAMETER_08", "string"),
-    "6e09": ("PARAMETER_09", "string"),
-    "6e0a": ("PARAMETER_10", "string"),
-    "6e0b": ("PARAMETER_11", "string"),
-    "6e0c": ("PARAMETER_12", "string"),
+    "6e01": ("Parameter 01", "float32"),
+    "6e02": ("Parameter 02", "float32"),
+    "6e03": ("Parameter 03", "uint32"),
+    "6e04": ("Parameter 04", "uint32"),
+    "6e05": ("Parameter 05", "float32"),
+    "6e06": ("Parameter 06", "float32"),
+    "6e07": ("Parameter 07", "uint32"),
+    "6e08": ("Parameter 08", "string"),
+    "6e09": ("Username", "string"),
+    "6e0a": ("User ID", "string"),
+    "6e0b": ("Equipment ID", "string"),
+    "6e0c": ("Port Number", "string"),
 }
 
 REPORT_FIELDS = [
-    ("rfid", "6e16", "string"),
-    ("battery", "6e17", "uint8_t"),
-    ("pressure", "6e18", "float32"),
-    ("temperature", "6e19", "uint8_t"),
-    ("stage_description", "6e1a", "string"),
-    ("test_result", "6e1b", "string"),
-    ("test_field_01", "6e1c", "float32"),
-    ("test_field_02", "6e1d", "float32"),
-    ("test_field_03", "6e1e", "float32"),
-    ("test_field_05", "6e1f", "float32"),
-    ("test_field_06", "6e20", "uint32_t"),
-    ("test_field_07", "6e21", "uint32_t"),
-    ("test_field_08", "6e22", "uint32_t"),
-    ("total_time", "6e23", "uint32_t"),
-    ("tester_ids", "6e24", "string"),
+    ("val_02", "6e16", "string"),
+    ("val_03", "6e17", "uint8_t"),
+    ("val_04", "6e18", "float32"),
+    ("val_05", "6e19", "uint8_t"),
+    ("status_01", "6e1a", "string"),
+    ("status_02", "6e1b", "string"),
+    ("val_06", "6e1c", "float32"),
+    ("val_07", "6e1d", "float32"),
+    ("val_08", "6e1e", "float32"),
+    ("val_10", "6e1f", "float32"),
+    ("val_11", "6e20", "uint32_t"),
+    ("val_12", "6e21", "uint32_t"),
+    ("val_13", "6e22", "uint32_t"),
+    ("val_14", "6e23", "uint32_t"),
+    ("val_15", "6e24", "string"),
     ("date_time", "6e25", "string"),
     ("username", "6e26", "string"),
     ("user_id", "6e27", "string"),
     ("equipment_id", "6e28", "string"),
-    ("test_field_09", "6e29", "string"),
-    ("test_field_04", "6e30", "float32"),
+    ("port_num", "6e29", "string"),
+    ("val_09", "6e30", "float32"),
 ]
 
-TEST_NONFINAL_STATUSES = {
-    None,
-    "",
-    "Standby",
-    "New_test",
-    "Ready for testing",
-    "Test in Progress",
+RESULT_IN_PROGRESS = "Result 04"
+RESULT_PASSED = "Result 01"
+RESULT_FAILED = "Result 02"
+RESULT_ABORTED = "Result 03"
+RESULT_IDLE = "Result 05"
+RESULT_READY = "Result 06"
+TEST_END = {RESULT_PASSED, RESULT_FAILED, RESULT_ABORTED}
+
+TEST_STATUS_ALIASES = {
+    "Test_Pass": RESULT_PASSED,
+    "Test_Fail": RESULT_FAILED,
+    "Fail 1": RESULT_FAILED,
+    "Low seal pressure": RESULT_FAILED,
+    "BMP Abnormal": RESULT_FAILED,
+    "Fillsfty_exceed": RESULT_FAILED,
+    "Stabilizing Fail": RESULT_FAILED,
+    "Fail 2": RESULT_FAILED,
+    "Seal timeout": RESULT_FAILED,
+    "Test_Fail_p_drop": RESULT_FAILED,
+    "abort": RESULT_ABORTED,
+    "Test in Progress": RESULT_IN_PROGRESS,
+    "Standby": RESULT_IDLE,
+    "New_test": RESULT_READY,
+    "Ready for testing": RESULT_READY,
+}
+
+DEVICE_STATUS_ALIASES = {
+    "Filling": "Status 01",
+    "Stabilizing": "Status 02",
+    "Hold time": "Status 03",
+    "Complete": "Status 04",
+    "Standby": "Status 05",
+    "ABORT": "Status 05",
+}
+
+LEGACY_CONFIGURATION_NAMES = {
+    "AUTO_SHUTOFF_TIME": "6e11",
+    "DEV_SERIAL_NUMBER": "6e12",
+    "REPORT_SERIAL_NUMBER": "6e13",
+    "INFL_SEAL_PRES_AVG": "6e14",
+    "BMP_CAL_MF": "6e15_mf",
+    "BMP_CAL_CF": "6e15_cf",
+    "BATTERY_LOW_LIMIT": "6e2a",
+    "RFID_DISABLED": "6e2c",
+}
+
+LEGACY_PARAMETER_NAMES = {
+    "SV_PRESSURE": "6e01",
+    "SV_TEMPERATURE": "6e02",
+    "HOLD_TIME": "6e03",
+    "STABLE_TIME": "6e04",
+    "DELTA_PRESSURE": "6e05",
+    "STABLE_PRESSURE": "6e06",
+    "FILL_SAFETY_TIME": "6e07",
+    "DATE_YEAR": "6e08",
+    "USERNAME": "6e09",
+    "USER_ID": "6e0a",
+    "EQUIPMENT_ID": "6e0b",
+    "PORT_NUM": "6e0c",
 }
 
 TEST_NOTIFY_UUID = "6e51"
@@ -186,6 +253,7 @@ class DeviceSession(QObject):
     transport_changed = Signal()
     session_changed = Signal()
     parameters_saved = Signal(dict)
+    status_01_changed = Signal(bool)
     test_started = Signal()
     test_aborted = Signal()
     values_changed = Signal(str, object)
@@ -205,6 +273,7 @@ class DeviceSession(QObject):
         super().__init__(parent)
         self.session_id = session_id
         self.name = name
+        self.session_logger = DeviceSessionLoggerAdapter(self)
         self.registry = registry
         self.report_database = ReportDatabase()
         self.serial_no = None
@@ -227,13 +296,16 @@ class DeviceSession(QObject):
         self.latest_graph = []
         self.pending_configuration = {}
         self.latest_configuration = {}
+        self.latest_test_parameters = {}
         self.graph_samples = []
 
         self._waiting_for_wss = False
         self._test_running = False
+        self._status_01_complete = False
         self._live_updates = False
         self.test_ready = False
         self._configuration_version = 0
+        self._parameter_version = 0
         self.current_test_id = None
         self.pending_test_parameters = None
         self._test_notify_active = False
@@ -260,6 +332,7 @@ class DeviceSession(QObject):
         self._refresh_state()
         self.transport_changed.emit()
         self.session_changed.emit()
+        asyncio.create_task(self._ble_initial_read())
 
     def attach_wss(self, client, address=None):
         old_task = self._live_test_task
@@ -269,6 +342,7 @@ class DeviceSession(QObject):
         self.wss_address = address
         self._waiting_for_wss = False
         self._live_test_task = asyncio.create_task(self._wss_read_loop(client))
+        asyncio.create_task(self._wss_request_info())
         self._refresh_state()
         self.transport_changed.emit()
         self.session_changed.emit()
@@ -285,7 +359,6 @@ class DeviceSession(QObject):
         self._refresh_state()
         self.transport_changed.emit()
         self.session_changed.emit()
-        asyncio.create_task(self.start_ble_notifications())
 
     def detach_wss(self):
         if self._live_test_task is not None and not self._live_test_task.done():
@@ -315,13 +388,10 @@ class DeviceSession(QObject):
     @property
     def connection_types(self):
         types = set()
-
         if self.has_ble():
             types.add("BLE")
-
         if self.has_wss():
             types.add("WSS")
-
         return types
 
     @property
@@ -337,25 +407,15 @@ class DeviceSession(QObject):
     def _set_state(self, state):
         if self.state == state:
             return
-
         self.state = state
         self.state_changed.emit(state)
         self.session_changed.emit()
 
     def _refresh_state(self):
-        print(
-            "STATE REFRESH:",
-            "BLE =", self.has_ble(),
-            "WSS =", self.has_wss(),
-            "ble_client =", self.ble_client,
-            "wss_client =", self.wss_client,
-        )
-        if self._waiting_for_wss:
+        if self._waiting_for_wss and not self.has_ble:
             self._set_state(DeviceState.IDLE)
-
         elif self._test_running and self.has_transport():
             self._set_state(DeviceState.TEST_RUNNING)
-
         elif self.has_transport():
             self._set_state(DeviceState.ACTIVE)
         else:
@@ -365,15 +425,15 @@ class DeviceSession(QObject):
 
     async def send_command(self, command):
         if self.ble_client is None or not self.ble_client.is_connected:
-            print("BLE is not connected.")
+            self.session_logger.error("BLE is not connected.", extra={"classification": "ERROR", "type": "BLE"})
             return False
         entry = self.find_char_entry(COMMAND_REQUEST_UUID)
         if entry is None:
-            print("Command request characteristic was not found.")
+            self.session_logger.debug("Operation channel is unavailable.", extra={"classification": "DEV", "type": "BLE"})
             return False
         payload = self._encode_by_type("uint8_t", command)
         if payload is None:
-            print(f"Failed to encode command: {command}")
+            self.session_logger.error("Failed to encode operation.", extra={"classification": "ERROR", "type": "BLE"})
             return False
         client = self.ble_client
         try:
@@ -383,7 +443,7 @@ class DeviceSession(QObject):
                 await client.write_gatt_char(entry["raw_uuid"], payload)
             return True
         except Exception as error:
-            print(f"Failed to send BLE command {command}: {error}")
+            self.session_logger.error(f"Failed to send operation: {error}", extra={"classification": "ERROR", "type": "BLE"})
             return False
 
     # LIVE READER
@@ -391,34 +451,32 @@ class DeviceSession(QObject):
     async def _wss_read_loop(self, client):
         try:
             async for message in client:
-                print(f"{message}")
-                if message.startswith(("CONFIG|", "CONFIG_")):
+                self.session_logger.info("Received message.", extra={"classification": "LIVE", "type": "MESSAGE"})
+                if message.startswith(("CONFIG|","CONFIG_")):
                     config = message.removeprefix("CONFIG|")
                     self._wss_read_configuration(config)
+                elif message.startswith("TEST|"):
+                    parameter = message.removeprefix("TEST|")
+                    self._wss_read_test_parameters(parameter)
                 elif message.startswith("LIVE|"):
                     decoded = self._decode_test_payload_wss(message)
-                    test_status = decoded.get("test_status")
-                    device_status = decoded.get("device_status")
-                    self._handle_test_status(test_status, device_status)
-                    self.test_data_updated.emit(decoded)
                     if decoded is None:
                         continue
-                    battery = decoded.get("battery")
-                    if battery is not None:
-                        self.latest_values["battery"] = battery
+                    self._normalize_status_fields(decoded)
+                    test_status = decoded.get("status_02")
+                    device_status = decoded.get("status_01")
+                    self._handle_test_status(test_status, device_status)
+                    val_03 = decoded.get("val_03")
+                    if val_03 is not None:
+                        self.latest_values["val_03"] = val_03
                         self.session_changed.emit()
                     self.test_data_updated.emit(decoded)
                 elif message.startswith("REPORT|"):
                     decoded = self._decode_test_report_wss(message)
                     if decoded is None:
                         continue
+                    self._normalize_status_fields(decoded)
                     self.latest_report = decoded
-                    self._test_running = False
-                    self._refresh_state()
-                    self.status_updated.emit(
-                        decoded.get("test_status"),
-                        decoded.get("device_status"),
-                    )
                     self._report_version += 1
                     self.session_changed.emit()
                 elif message.startswith(("GRAPH_BEGIN|", "GRAPH_DATA|", "GRAPH_END|")):
@@ -430,10 +488,51 @@ class DeviceSession(QObject):
                             self.latest_graph = samples
                             self._graph_complete = True
                             self._graph_version += 1
+                elif message.startswith("ACK|"):
+                    ack = message.removeprefix("ACK|")
+                    if ack.startswith(("STATUS|01|", "SEAL_COMPLETE|")):
+                        self._status_01_complete = True
+                        self.status_01_changed.emit(self._status_01_complete)
+                    elif ack.startswith("CMD|START|"):
+                        ack1 = ack.removeprefix("CMD|START|")
+                        if ack1 in ("STATUS|01|1", "SEAL_STATUS|1"):
+                            self._status_01_complete = True
+                            self.status_01_changed.emit(True)
+                            self.test_ready = True
+                            self.test_ready_changed.emit(self.test_ready)
+                        elif ack1 in ("STATUS|01|0", "SEAL_STATUS|0"):
+                            self._status_01_complete = False
+                            self.status_01_changed.emit(False)
+                            self._test_running = False
+                            self._test_active_for_report = False
+                            self._report_requested_for_test = False
+                            self._refresh_state()
+                            self.test_ready = False
+                            self.test_ready_changed.emit(False)
+                        elif ack1 in ("ALREADY_RUNNING", "LOW_BATTERY|1"):
+                            self._test_running = False
+                            self._test_active_for_report = False
+                            self._report_requested_for_test = False
+                            self._refresh_state()
+                            self.test_ready = False
+                            self.test_ready_changed.emit(False)
+                    elif ack == "CMD|ABORT":
+                        self.test_aborted = True
+                        self._test_running = False
+                        self._handle_test_status(RESULT_ABORTED, "Status 05")
+                        self._refresh_state()
+                    elif ack == "CMD|FAIL":
+                        self._test_running = False
+                        self._handle_test_status(RESULT_FAILED, "Status 06")
+                        self._refresh_state()
+                    elif ack == "CMD|PASS":
+                        self._test_running = False
+                        self._handle_test_status(RESULT_PASSED, "Status 04")
+                        self._refresh_state()
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            print(f"Error during WSS messages: {error}")
+            self.session_logger.error(f"Error while receiving live data: {error}", extra={"classification": "ERROR", "type": "WSS"})
         finally:
             if self._live_test_task is asyncio.current_task():
                 self._live_test_task = None
@@ -443,18 +542,26 @@ class DeviceSession(QObject):
                 self._refresh_state()
                 self.transport_changed.emit()
                 self.session_changed.emit()
-        
+
+    async def _ble_initial_read(self):
+        if self.ble_client is not None and self.ble_client.is_connected:
+            await self._ble_read_configuration()
+            self.session_logger.info(f"Current device configuration has been read.", extra={"classification": "INFO", "type": "CONFIG"})
+            await self._ble_read_test_parameters()
+            self.session_logger.info(f"Current test parameters have been read.", extra={"classification": "INFO", "type": "PARAMETER"})
+            await self.start_ble_notifications()
+
     #Configuration handling
 
     async def read_wifi_configuration(self):
         return await self._ble_read_configuration()
 
-    async def _wss_request_configuration(self):
+    async def _wss_request_info(self):
         if self.wss_client is None:
-            print("WSS is not connected.")
+            self.session_logger.error("WSS is not connected.", extra={"classification": "ERROR", "type": "WSS"})
             return
-        self.latest_configuration = {}
         await self.wss_client.send("GET|CONFIG")
+        await self.wss_client.send("GET|TEST")
 
     async def _ble_read_configuration(self):
         values = {}
@@ -467,15 +574,14 @@ class DeviceSession(QObject):
                     return values
                 char_entry = self.find_char_entry(uuid)
                 if char_entry is None:
-                    print(f"Configuration characteristic {uuid} was not found.")
+                    self.session_logger.warning("Configuration unavailable.", extra={"classification": "WARNING", "type": "CONFIG"})
                     continue
                 try:
                     raw_value = await client.read_gatt_char(char_entry["raw_uuid"])
                 except Exception as error:
-                    print(f"Failed to read configuration {uuid}: {error}")
+                    self.session_logger.error(f"Failed to read configuration: {error}", extra={"classification": "ERROR", "type": "CONFIG"})
                     continue
                 value = self._decode_by_type(char_entry["data_type"], raw_value)
-                print(f"Configuration found: {uuid}: {value}")
                 if value is None:
                     continue
                 if isinstance(value, str):
@@ -488,36 +594,42 @@ class DeviceSession(QObject):
                     values["6e15_mf"] = str(value[0])
                     values["6e15_cf"] = str(value[1])
                     continue
+                if uuid == "6e2c":
+                    value = raw_value.hex().upper()
                 values[uuid] = value
         self.latest_configuration = dict(values)
         self.session_changed.emit()
+        return values
 
     def _wss_read_configuration(self, config):
         if config == "CONFIG_END":
             self._configuration_version += 1
             self.session_changed.emit()
+            self.session_logger.info(f"Current device configuration has been read.", extra={"classification": "INFO", "type": "CONFIG"})
             return True
-        if config.startswith("CONFIG_02|"):
-            value = config.removeprefix("CONFIG_02|")
-            self.latest_configuration["6e12"] = str(value)
-        elif config.startswith("CONFIG_03|"):
-            value = config.removeprefix("CONFIG_03|")
-            self.latest_configuration["6e13"] = int(value)
-        elif config.startswith("CONFIG_01|"):
-            value = config.removeprefix("CONFIG_01|")
-            self.latest_configuration["6e11"] = int(value)
-        elif config.startswith("CONFIG_07|"):
-            value = config.removeprefix("CONFIG_07|")
-            self.latest_configuration["6e2a"] = int(value)
-        elif config.startswith("CONFIG_04|"):
-            value = config.removeprefix("CONFIG_04|")
-            self.latest_configuration["6e14"] = round(float(value), 3)
-        elif config.startswith("CONFIG_05|"):
-            value = config.removeprefix("CONFIG_05|")
-            self.latest_configuration["6e15_mf"] = round(float(value),2)
-        elif config.startswith("CONFIG_06|"):
-            value = config.removeprefix("CONFIG_06|")
-            self.latest_configuration["6e15_cf"] = round(float(value),2)
+        try:
+            name, value = config.split("|", 1)
+            uuid = next(
+                (key for key, (field_name, _data_type) in WSS_CONFIGURATION_FIELDS.items()
+                 if field_name == name),
+                None)
+            if uuid is None:
+                uuid = LEGACY_CONFIGURATION_NAMES.get(name)
+            if uuid is None:
+                self.session_logger.warning("Unknown configuration field received.", extra={"classification": "WARNING", "type": "CONFIG"})
+                return False
+            data_type = WSS_CONFIGURATION_FIELDS[uuid][1]
+            if data_type == "string":
+                decoded_value = value
+            elif data_type in ("float32",):
+                decoded_value = round(float(value), 3 if uuid == "6e14" else 2)
+            else:
+                decoded_value = int(value)
+            if uuid == "6e2c":
+                decoded_value = "01" if decoded_value else "00"
+            self.latest_configuration[uuid] = decoded_value
+        except (TypeError, ValueError):
+            self.session_logger.warning("Invalid configuration value received.", extra={"classification": "WARNING", "type": "CONFIG"})
         return False
 
     def save_configuration(self, values):
@@ -526,7 +638,9 @@ class DeviceSession(QObject):
         self.session_changed.emit()
 
     def get_configuration(self):
-        return dict(self.pending_configuration) if self.pending_configuration else {}
+        if self.pending_configuration:
+            return dict(self.pending_configuration)
+        return dict(self.latest_configuration)
 
     async def _send_configuration(self):
         if self.active_transport == "WSS":
@@ -534,11 +648,11 @@ class DeviceSession(QObject):
         elif self.active_transport == "BLE":
             await self._ble_send_configuration()
         else:
-            print("No active transport available.")
+            self.session_logger.debug("No active transport available.", extra={"classification": "DEV", "type": "CONFIG"})
 
     async def _ble_send_configuration(self):
         if self.ble_client is None or not self.ble_client.is_connected:
-            print("BLE is not connected.")
+            self.session_logger.error("Bluetooth is not connected.", extra={"classification": "ERROR", "type": "BLE"})
             return
         if not self.pending_configuration:
             self.messagebox.emit("Empty Configuration", "Fill every configuration and try again.")
@@ -547,41 +661,40 @@ class DeviceSession(QObject):
         async with ble_lock:
             for uuid in CONFIGURATION_UUIDS:
                 if self.ble_client is not client or not client.is_connected:
-                    print("BLE connection was lost while sending configuration.")
+                    self.session_logger.error("BLE connection was lost while sending configuration.", extra={"classification": "ERROR", "type": "BLE"})
                     return
                 char_entry = self.find_char_entry(uuid)
                 if char_entry is None:
-                    print(f"Characteristic {uuid} was not found.")
+                    self.session_logger.warning("Configuration unavailable.", extra={"classification": "WARNING", "type": "CONFIG"})
                     continue
                 if uuid == "6e15":
                     mf = self.pending_configuration.get("6e15_mf")
                     cf = self.pending_configuration.get("6e15_cf")
                     if mf in (None, "") or cf in (None, ""):
-                        print("Configuration 6e15 has missing MF or CF value.")
                         continue
                     value = (mf, cf)
                 else:
                     value = self.pending_configuration.get(uuid)
                     if value in (None, ""):
-                        print(f"Configuration {uuid} has no value.")
                         continue
                 payload = self._encode_by_type(char_entry["data_type"], value,)
                 if payload is None:
-                    print(f"Failed to encode {uuid}: bad value {value!r}")
+                    self.session_logger.error("Failed to encode configuration value.", extra={"classification": "ERROR", "type": "CONFIG"})
                     continue
                 try:
                     await client.write_gatt_char(char_entry["raw_uuid"], payload,)
-                    print(f"Sent configuration {uuid}: {value}")
+                    self.session_logger.info("Configuration sent.", extra={"classification": "INFO", "type": "CONFIG"})
                 except Exception as error:
-                    print(f"Failed to send {uuid}: {error}")
+                    self.session_logger.error(f"Failed to send configuration: {error}", extra={"classification": "ERROR", "type": "CONFIG"})
                     return
         await self.send_command(TestCommand.SEND_CONFIGURATION)
+        self.session_logger.info(f"Configurations Saved.", extra={"classification": "ERROR", "type": "CONFIG"})
         self._configuration_sent = True
         self.configuration_sent_changed.emit(True)
 
     async def _wss_send_configuration(self):
         if self.wss_client is None:
-            print("WSS is not connected.")
+            self.session_logger.error("WSS is not connected.", extra={"classification": "ERROR", "type": "WSS"})
             return
         if not self.pending_configuration:
             self.messagebox.emit("Empty Configuration", "Fill every configuration and try again.")
@@ -592,44 +705,104 @@ class DeviceSession(QObject):
         for key, (parameter, data_type) in WSS_CONFIGURATION_FIELDS.items():
             value = configuration.get(key)
             if value in (None, ""):
-                print(f"Configuration {key} has no value.")
+                self.session_logger.warning("A configuration value is missing.", extra={"classification": "WARNING", "type": "CONFIG"})
                 continue
             encoded_value = self._encoder_wss(data_type, value)
             if encoded_value is None:
-                print(f"Failed to encode Configuration {parameter}: {value!r}")
+                self.session_logger.warning("Failed to encode configuration value.", extra={"classification": "WARNING", "type": "CONFIG"})
                 continue
             message = f"SET|CONFIG|{parameter}|{encoded_value}"
             try:
                 await self.wss_client.send(message)
-                print(f"Sent Configuration: {message}")
+                self.session_logger.info("Configuration sent.", extra={"classification": "INFO", "type": "CONFIG"})
             except Exception as error:
-                print(f"Failed to send Configuration {parameter}: {error}")
+                self.session_logger.error(f"Failed to send configuration: {error}", extra={"classification": "ERROR", "type": "CONFIG"})
                 return
         try:
             await self.wss_client.send("CMD|SAVE")
-            print("Configuration saved.")
+            self.session_logger.info("Configuration saved.", extra={"classification": "INFO", "type": "CONFIG"})
         except Exception as error:
-            print(f"Failed to save configuration: {error}")
+            self.session_logger.error(f"Failed to save configuration: {error}", extra={"classification": "ERROR", "type": "CONFIG"})
             return
         self._configuration_sent = True
         self.configuration_sent_changed.emit(True)
 
     #Parameter handling
 
+    async def _ble_read_test_parameters(self):
+        values = {}
+        if self.ble_client is None or not self.ble_client.is_connected:
+            return values
+        client = self.ble_client
+        async with ble_lock:
+            for uuid in TEST_PARAMETER_UUIDS:
+                if self.ble_client is not client or not client.is_connected:
+                    return values
+                char_entry = self.find_char_entry(uuid)
+                if char_entry is None:
+                    self.session_logger.warning("Parameter unavailable.", extra={"classification": "WARNING", "type": "PARAMETER"})
+                    continue
+                try:
+                    raw_value = await client.read_gatt_char(char_entry["raw_uuid"])
+                except Exception as error:
+                    self.session_logger.warning(f"Failed to read parameter: {error}", extra={"classification": "WARNING", "type": "PARAMETER"})
+                    continue
+                value = self._decode_by_type(char_entry["data_type"], raw_value)
+                if value is None:
+                    continue
+                if isinstance(value, str):
+                    value = value.strip()
+                    if not value:
+                        continue
+                values[uuid] = value
+        self.latest_test_parameters = dict(values)
+        self.session_changed.emit()
+        self.session_logger.info(f"Current test parameters have been read.", extra={"classification": "INFO", "type": "PARAMETER"})
+        return values
+
+    def _wss_read_test_parameters(self, parameter):
+        if parameter in ("END", "PARAMETER|END"):
+            self._parameter_version += 1
+            self.session_changed.emit()
+            self.session_logger.info(f"Current test parameters have been read.", extra={"classification": "INFO", "type": "PARAMETER"})
+            return True
+        try:
+            name, value = parameter.split("|", 1)
+            uuid = next(
+                (key for key, (field_name, _data_type) in PARAMETER_FIELDS.items()
+                 if field_name == name),
+                None)
+            if uuid is None:
+                uuid = LEGACY_PARAMETER_NAMES.get(name)
+            if uuid is None:
+                self.session_logger.warning("Unknown parameter field received.", extra={"classification": "WARNING", "type": "PARAMETER"})
+                return False
+            data_type = PARAMETER_FIELDS[uuid][1]
+            if data_type == "string":
+                decoded_value = value
+            elif data_type == "float32":
+                decoded_value = round(float(value), 3)
+            else:
+                decoded_value = int(value)
+            self.latest_test_parameters[uuid] = decoded_value
+        except (TypeError, ValueError):
+            self.session_logger.warning("Invalid parameter value received.", extra={"classification": "WARNING", "type": "PARAMETER"})
+        return False
+
     def save_parameters(self, parameters):
         self.pending_test_parameters = dict(parameters) if parameters else {}
-        self.test_ready = bool(self.pending_test_parameters)
         self._parameters_sent = False
         self.parameters_sent_changed.emit(False)
         self.parameters_saved.emit(self.pending_test_parameters)
-        self.test_ready_changed.emit(self.test_ready)
         self.session_changed.emit()
 
     def has_saved_parameters(self):
         return bool(self.pending_test_parameters)
 
     def get_test_parameters(self):
-        return dict(self.pending_test_parameters) if self.pending_test_parameters else {}
+        if self.pending_test_parameters:
+            return dict(self.pending_test_parameters)
+        return dict(self.latest_test_parameters)
 
     async def _send_test_parameters(self):
         if self.active_transport == "WSS":
@@ -637,54 +810,51 @@ class DeviceSession(QObject):
         elif self.active_transport == "BLE":
             await self._send_ble_test_parameters()
         else:
-            print("No active transport available.")
+            self.session_logger.error("No active transport available.", extra={"classification": "ERROR", "type": "PARAMETER"})
 
     async def _send_ble_test_parameters(self):
         if self.ble_client is None or not self.ble_client.is_connected:
-            print("BLE is not connected.")
+            self.session_logger.error("BLE is not connected.", extra={"classification": "ERROR", "type": "BLE"})
             return
-
         if not self.pending_test_parameters:
-            print("No saved test parameters found. Save and try again.")
             return
-
         async with ble_lock:
             for uuid in TEST_PARAMETER_UUIDS:
                 if uuid not in self.pending_test_parameters:
-                    print(f"Test parameter {uuid} is missing.")
+                    self.session_logger.warning("A parameter is missing.", extra={"classification": "WARNING", "type": "PARAMETER"})
                     continue
                 value = self.pending_test_parameters[uuid]
                 if uuid == "6e01":
-                    value_pressure = self.pending_test_parameters.get("6e01")
-                    value_parameter_05 = self.pending_test_parameters.get("6e05")
-                    if value_pressure is None or value_parameter_05 is None:
+                    parameter_01 = self.pending_test_parameters.get("6e01")
+                    parameter_05 = self.pending_test_parameters.get("6e05")
+                    if parameter_01 is None or parameter_05 is None:
                         return
                     try:
-                        value = float(value_pressure) + float(value_parameter_05)
+                        value = float(parameter_01) + float(parameter_05)
                     except (TypeError, ValueError):
                         return
                 if value is None or value == "":
-                    print(f"Test parameter {uuid} has no value.")
+                    self.session_logger.warning("A parameter has no value.", extra={"classification": "WARNING", "type": "PARAMETER"})
                     continue
                 char_entry = self.find_char_entry(uuid)
                 if char_entry is None:
-                    print(f"Characteristic {uuid} was not found.")
+                    self.session_logger.warning("Parameter unavailable.", extra={"classification": "WARNING", "type": "PARAMETER"})
                     continue
                 payload = self._encode_by_type(char_entry["data_type"], value)
                 if payload is None:
-                    print(f"Failed to encode {uuid}: bad value {value!r}")
+                    self.session_logger.error("Failed to encode parameter value.", extra={"classification": "ERROR", "type": "PARAMETER"})
                     continue
                 try:
                     await self.ble_client.write_gatt_char(char_entry["raw_uuid"],payload,)
-                    print(f"Sent parameter {uuid}: {value}")
+                    self.session_logger.info("Parameter sent.", extra={"classification": "INFO", "type": "PARAMETER"})
                 except Exception as error:
-                    print(f"Failed to send {uuid}: {error}")
+                    self.session_logger.warning(f"Failed to send parameter: {error}", extra={"classification": "WARNING", "type": "PARAMETER"})
         self._parameters_sent = True
         self.parameters_sent_changed.emit(True)
 
     async def _send_wss_test_parameters(self):
         if self.wss_client is None:
-            print("WSS is not connected.")
+            self.session_logger.error("WSS is not connected.", extra={"classification": "ERROR", "type": "WSS"})
             return
         if not self.pending_test_parameters:
             self.messagebox.emit("Empty Parameter fields",
@@ -693,34 +863,29 @@ class DeviceSession(QObject):
         parameters = dict(self.pending_test_parameters)
         if not parameters.get("6e12"):
             parameters["6e12"] = self.name
-        value_pressure = parameters.get("6e01")
-        value_parameter_05 = parameters.get("6e05")
-
-        if value_pressure in (None, "") or value_parameter_05 in (None, ""):
-            print("PARAMETER_01 or PARAMETER_05 is missing.")
+        parameter_01 = parameters.get("6e01")
+        parameter_05 = parameters.get("6e05")
+        if parameter_01 in (None, "") or parameter_05 in (None, ""):
             return
         try:
-            parameters["6e01"] = float(value_pressure) + float(value_parameter_05)
+            parameters["6e01"] = float(parameter_01) + float(parameter_05)
         except (TypeError, ValueError):
-            print("Failed to calculate PARAMETER_01 + PARAMETER_05.")
             return
         for key, (parameter, data_type) in PARAMETER_FIELDS.items():
             value = parameters.get(key)
             if value in (None, ""):
-                print(f"Parameter {key} has no value.")
+                self.session_logger.warning("A parameter has no value.", extra={"classification": "WARNING", "type": "PARAMETER"})
                 continue
             encoded_value = self._encoder_wss(data_type, value)
             if encoded_value is None:
-                print(f"Failed to encode Parameters "
-                    f"{parameter}: {value!r}")
+                self.session_logger.warning("Failed to encode parameter value.", extra={"classification": "WARNING", "type": "PARAMETER"})
                 continue
             message = f"SET|TEST|{parameter}|{encoded_value}"
             try:
                 await self.wss_client.send(message)
-                print(f"Sent Parameter: {message}")
+                self.session_logger.info("Parameter sent.", extra={"classification": "INFO", "type": "PARAMETER"})
             except Exception as error:
-                print(f"Failed to send Parameters"
-                    f"{parameter}: {error}")
+                self.session_logger.error(f"Failed to send parameter: {error}", extra={"classification": "ERROR", "type": "PARAMETER"})
                 return
         self._parameters_sent = True
         self.parameters_sent_changed.emit(True)
@@ -728,24 +893,58 @@ class DeviceSession(QObject):
     #services and characteristics
 
     def find_characteristics(self):
+        if self.ble_client is None:
+            return []
+        if not self.ble_client.is_connected:
+            return []
         characteristics = []
-
-        for service in self.results.values():
-            for char_entry in service.get("characteristics", {}).values():
+        service_index = 0
+        for service in self.ble_client.services:
+            service_uuid = normalize(service.uuid)
+            if service_uuid.startswith("180"):
+                continue
+            service_index += 1
+            service_known = is_known(service_uuid)
+            characteristic_index = 0
+            service_characteristics = {}
+            for characteristic in service.characteristics:
+                char_uuid = normalize(characteristic.uuid)
+                if char_uuid.startswith("2a"):
+                    continue
+                characteristic_index += 1
+                if service_known and is_known(service.uuid, characteristic.uuid):
+                    known_entry = KNOWN_SERVICES[service_uuid]["characteristics"][char_uuid]
+                    char_entry = {
+                        "uuid": char_uuid,
+                        "raw_uuid": str(characteristic.uuid),
+                        "name": f"Characteristic {characteristic_index:02d}",
+                        "data_type": known_entry.get("data_type", "string"),
+                        "value": None,
+                    }
+                else:
+                    char_entry = {
+                        "uuid": char_uuid,
+                        "raw_uuid": str(characteristic.uuid),
+                        "name": f"Characteristic {characteristic_index:02d}",
+                        "data_type": "unknown",
+                        "value": None,
+                    }
+                service_characteristics[char_uuid] = char_entry
                 characteristics.append(char_entry)
-
+            self.results[service_uuid] = {
+                "uuid": service_uuid,
+                "raw_uuid": str(service.uuid),
+                "name": f"Service {service_index:02d}",
+                "characteristics": service_characteristics,}
         return characteristics
 
     def find_char_entry(self, uuid):
-        uuid = uuid.lower()
-
+        uuid = normalize(uuid)
         for char_entry in self.find_characteristics():
-            if char_entry.get("uuid", "").lower() == uuid:
+            if char_entry.get("uuid") == uuid:
                 return char_entry
-
-            if char_entry.get("raw_uuid", "").lower() == uuid:
+            if normalize(char_entry.get("raw_uuid")) == uuid:
                 return char_entry
-
         return None
 
     def set_serial_no(self, serial_no):
@@ -756,11 +955,11 @@ class DeviceSession(QObject):
 
     async def apply_wifi_config(self, wifi_inputs):
         if self.ble_client is None or not self.ble_client.is_connected:
-            print("BLE is not connected")
+            self.session_logger.error("BLE is not connected", extra={"classification": "ERROR", "type": "CONFIG"})
             return False
         apply_entry = self.find_char_entry("6e38")
         if apply_entry is None:
-            print("Wi-Fi configuration is not available for this device")
+            self.session_logger.warning("This configuration is unavailable.", extra={"classification": "WARNING", "type": "CONFIG"})
             return False
         mode = wifi_inputs.get("6e34")
         static_ip = wifi_inputs.get("6e35")
@@ -781,16 +980,16 @@ class DeviceSession(QObject):
                     continue
                 entry = self.find_char_entry(uuid)
                 if entry is None:
-                    print(f"Wi-Fi characteristic {uuid} was not found")
+                    self.session_logger.warning("Configuration unavailable.", extra={"classification": "WARNING", "type": "CONFIG"})
                     continue
                 payload = self._encode_wifi_value(uuid, value)
                 if payload is None:
-                    print(f"Failed to encode Wi-Fi value for {uuid}")
+                    self.session_logger.warning("Failed to encode configuration value.", extra={"classification": "WARNING", "type": "CONFIG"})
                     continue
                 await self.ble_client.write_gatt_char(entry["raw_uuid"], payload)
-                print(f"Configuration {uuid} sent: {payload}")
+                self.session_logger.info("Configuration sent.", extra={"classification": "INFO", "type": "CONFIG"})
             await self.ble_client.write_gatt_char(apply_entry["raw_uuid"], b"\x01")
-            print(f"Configuration applied!")
+            self.session_logger.info("Configuration applied.", extra={"classification": "INFO", "type": "CONFIG"})
         if mode == 0x01:
             self.static_ip = static_ip
         self._waiting_for_wss = True
@@ -831,16 +1030,16 @@ class DeviceSession(QObject):
 
     def _encoder_wss(self, data_type, value):
         try:
+            if data_type == "uint8":
+                return str(int(value))
             if data_type == "uint32":
                 return str(int(value))
             if data_type == "float32":
                 return str(float(value))
             if data_type == "string":
                 return str(value)
-
         except (TypeError, ValueError):
             return None
-
         return str(value)
     
     #Testpage
@@ -852,7 +1051,7 @@ class DeviceSession(QObject):
             return
         char_entry = self.find_char_entry(TEST_NOTIFY_UUID)
         if char_entry is None:
-            print("This device does not support live test notifications.")
+            self.session_logger.warning("Live updates are unavailable.", extra={"classification": "WARNING", "type": "BLE"})
             return
         client = self.ble_client
         try: 
@@ -861,6 +1060,7 @@ class DeviceSession(QObject):
                     return
                 await client.start_notify(char_entry["raw_uuid"], self._on_test_notification)
                 self._test_notify_active = True
+                self.session_logger.info("Live notifications started.", extra={"classification": "INFO", "type": "BLE"})
         except Exception:
             self._test_notify_active = False
             
@@ -869,20 +1069,80 @@ class DeviceSession(QObject):
             await self.start_new_test_wss()
         elif self.active_transport == "BLE":
             await self.start_new_test_ble()
-        else:
-            print("No active transport available.")
 
     def _on_test_notification(self, sender, raw_value):
-        data = self._decode_test_payload_ble(raw_value)
-        battery = data.get("battery")
-        if battery is not None:
-            self.latest_values["battery"] = battery
-            self.session_changed.emit()
-        test_status = data.get("test_status")
-        device_status = data.get("device_status")
-        self._handle_test_status(test_status, device_status)
-        self.test_data_updated.emit(data)
-        if self._live_updates:
+        message = raw_value.decode("utf-8", errors="ignore") if isinstance(raw_value, (bytes, bytearray)) else str(raw_value)
+        self.session_logger.info("Received message.", extra = {"classification": "LIVE", "type": "MESSAGE"})
+        if message.startswith(("CONFIG|", "CONFIG_")):
+            self._wss_read_configuration(message.removeprefix("CONFIG|"))
+        elif message.startswith("TEST|"):
+            self._wss_read_test_parameters(message.removeprefix("TEST|"))
+        elif message.startswith("REPORT|"):
+            decoded = self._decode_test_report_wss(message)
+            if decoded is not None:
+                self._normalize_status_fields(decoded)
+                self.latest_report = decoded
+                self._report_version += 1
+                self.session_changed.emit()
+        elif message.startswith(("GRAPH_BEGIN|", "GRAPH_DATA|", "GRAPH_END|")):
+            graph = self._decode_graph_wss(message)
+            if graph is not None:
+                sample_period, samples = graph
+                self.latest_graph_sample_period = sample_period
+                if samples is not None:
+                    self.latest_graph = samples
+                    self._graph_complete = True
+                    self._graph_version += 1
+        elif message.startswith("ACK|"):
+            ack = message.removeprefix("ACK|")
+            if ack.startswith(("STATUS|01|", "SEAL_COMPLETE|")):
+                self._status_01_complete = True
+                self.status_01_changed.emit(True)
+            elif ack.startswith("CMD|START|"):
+                ack1 = ack.removeprefix("CMD|START|")
+                if ack1 in ("STATUS|01|1", "SEAL_STATUS|1"):
+                    self._status_01_complete = True
+                    self.status_01_changed.emit(True)
+                    self.test_ready = True
+                    self.test_ready_changed.emit(True)
+                elif ack1 in ("STATUS|01|0", "SEAL_STATUS|0"):
+                    self._status_01_complete = False
+                    self.status_01_changed.emit(False)
+                    self._test_running = False
+                    self._test_active_for_report = False
+                    self._report_requested_for_test = False
+                    self._refresh_state()
+                    self.test_ready = False
+                    self.test_ready_changed.emit(False)
+                elif ack1 in ("ALREADY_RUNNING", "LOW_BATTERY|1"):
+                    self._test_running = False
+                    self._test_active_for_report = False
+                    self._report_requested_for_test = False
+                    self._refresh_state()
+                    self.test_ready = False
+                    self.test_ready_changed.emit(False)
+            elif ack == "CMD|ABORT":
+                self._test_running = False
+                self._handle_test_status(RESULT_ABORTED, "Status 05")
+                self._refresh_state()
+                self.test_aborted = True
+            elif ack == "CMD|FAIL":
+                self._test_running = False
+                self._handle_test_status(RESULT_FAILED, "Status 06")
+                self._refresh_state()
+            elif ack == "CMD|PASS":
+                self._test_running = False
+                self._handle_test_status(RESULT_PASSED, "Status 04")
+                self._refresh_state()
+        else:
+            data = self._decode_test_payload_ble(raw_value)
+            self.session_logger.info("Received update.", extra={"classification": "LIVE", "type": "MESSAGE"})
+            self._normalize_status_fields(data)
+            val_03 = data.get("val_03")
+            if val_03 is not None:
+                self.latest_values["val_03"] = val_03
+                self.session_changed.emit()
+            self._handle_test_status(data.get("status_02"), data.get("status_01"))
             self.test_data_updated.emit(data)
 
     def _decode_test_payload_ble(self, raw_value):
@@ -895,8 +1155,10 @@ class DeviceSession(QObject):
 
     async def start_new_test_ble(self):
         if self.ble_client is None or not self.ble_client.is_connected:
-            print("Device is not connected.")
+            self.session_logger.error("Device is not connected.", extra={"classification": "ERROR", "type": "BLE"})
             return
+        if not self._test_notify_active:
+            await self.start_ble_notifications()
         self.latest_report = None
         self.graph_samples = []
         if not self.pending_test_parameters:
@@ -907,40 +1169,58 @@ class DeviceSession(QObject):
         if not await self.send_command(TestCommand.START):
             self._test_active_for_report = False
             return
-        print("\n TEST STARTED. \n")
+        self.session_logger.info("\n TEST STARTED. \n", extra={"classification": "INFO", "type": "TEST"})
         self._test_running = True
         self._refresh_state()
         self.test_started.emit()
         self.current_test_id = str(uuid.uuid4())
 
     def _handle_test_status(self, test_status, device_status):
-        self._test_running = test_status == "Test in Progress"
+        test_status = TEST_STATUS_ALIASES.get(test_status, test_status)
+        device_status = DEVICE_STATUS_ALIASES.get(device_status, device_status)
+        self._test_running = test_status == RESULT_IN_PROGRESS
         self._refresh_state()
         self.status_updated.emit(test_status, device_status)
 
         if (self._test_active_for_report
-            and test_status not in TEST_NONFINAL_STATUSES
+            and test_status in TEST_END
             and not self._report_requested_for_test):
             self._test_active_for_report = False
             self._report_requested_for_test = True
             asyncio.create_task(self.request_test_report())
 
+    def _normalize_status_fields(self, values):
+        test_status = values.get("status_02")
+        if test_status not in (None, ""):
+            if test_status not in TEST_STATUS_ALIASES and not test_status.startswith("Result "):
+                self.session_logger.warning("Unknown result value received.", extra={"classification": "WARNING", "type": "TEST"})
+            values["status_02"] = TEST_STATUS_ALIASES.get(
+                test_status,
+                test_status if test_status.startswith("Result ") else RESULT_FAILED)
+        device_status = values.get("status_01")
+        if device_status not in (None, ""):
+            if device_status not in DEVICE_STATUS_ALIASES and not device_status.startswith("Status "):
+                self.session_logger.warning("Unknown status value received.", extra={"classification": "WARNING", "type": "TEST"})
+            values["status_01"] = DEVICE_STATUS_ALIASES.get(
+                device_status,
+                device_status if device_status.startswith("Status ") else "Status 06")
+
     async def abort_test(self):
         if self.active_transport == "WSS":
             if self.wss_client is None:
-                print("WSS is not connected.")
+                self.session_logger.error("WSS is not connected.", extra={"classification": "ERROR", "type": "WSS"})
                 return False
             await self.wss_client.send("CMD|ABORT")
         elif self.active_transport == "BLE":
             if not await self.send_command(TestCommand.ABORT):
                 return False
         else:
-            print("No active transport available.")
+            self.session_logger.error("No active transport available.", extra={"classification": "ERROR", "type": "TEST"})
             return False
-        print("\n TEST ABORTED \n")
+        self.session_logger.info("\n TEST ABORTED \n", extra={"classification": "INFO", "type": "TEST"})
         self._test_running = False
         self._refresh_state()
-        self.test_aborted.emit()
+        self.test_aborted = True
         return True
 
     async def stop_ble_notifications(self, client = None):
@@ -967,7 +1247,6 @@ class DeviceSession(QObject):
 
     async def start_new_test_wss(self):
         if self.wss_client is None:
-            print("WSS is not connected.")
             return
         self.latest_report = None
         self.graph_samples = []
@@ -981,7 +1260,7 @@ class DeviceSession(QObject):
         except Exception:
             self._test_active_for_report = False
             raise
-        print("\n TEST STARTED. \n")
+        self.session_logger.info("\n TEST STARTED. \n", extra={"classification": "INFO", "type": "TEST"})
         self._test_running = True
         self._refresh_state()
         self.test_started.emit()
@@ -1010,7 +1289,7 @@ class DeviceSession(QObject):
 
     #Reportt
 
-    async def save_test_report(self, report, overwrite=False, new_report=False):
+    def save_test_report(self, report, overwrite=False, new_report=False):
         if not report:
             return False
         report_to_save = dict(report)
@@ -1023,7 +1302,7 @@ class DeviceSession(QObject):
         try:
             saved = self.report_database.save_report(report_to_save, overwrite=overwrite)
         except (TypeError, ValueError) as error:
-            print(f"Error saving the report: {error}")
+            self.session_logger.error(f"Error saving the report: {error}", extra={"classification": "ERROR", "type": "REPORT"})
             return False
         if saved:
             self.report_database_changed.emit()
@@ -1036,7 +1315,6 @@ class DeviceSession(QObject):
         elif self.active_transport == "BLE":
             report = await self.request_test_report_ble()
         else:
-            print("No active transport available.")
             return None
         if report is None:
             return None
@@ -1060,8 +1338,7 @@ class DeviceSession(QObject):
         return {
             "report_values": report_values,
             "graph_values": graph_values,
-            "sample_period": sample_period,
-        }
+            "sample_period": sample_period,}
     
     async def request_test_report_wss(self):
         if self.wss_client is None:
@@ -1077,7 +1354,6 @@ class DeviceSession(QObject):
         try:
             await self.wss_client.send("CMD|REPORT")
         except Exception as error:
-            print(f"Failed to request WSS report: {error}")
             return None
         deadline = asyncio.get_running_loop().time() + 5.0
         while True:
@@ -1089,10 +1365,9 @@ class DeviceSession(QObject):
                 return {
                     "report_values": self.latest_report,
                     "graph_values": self.latest_graph,
-                    "sample_period": self.latest_graph_sample_period
-                }
+                    "sample_period": self.latest_graph_sample_period}
             if asyncio.get_running_loop().time() >= deadline:
-                print("Timed out waiting for the WSS report and completed graph.")
+                self.session_logger.warning("Timed out waiting for the WSS report and completed graph.", extra={"classification": "WARNING", "type": "WSS"})
                 return None
             await asyncio.sleep(0.05)
 
@@ -1101,25 +1376,27 @@ class DeviceSession(QObject):
         for field_name, uuid, data_type in REPORT_FIELDS:
             char_entry = self.find_char_entry(uuid)
             if char_entry is None:
-                print(f"Report characteristic {uuid} not found")
+                self.session_logger.warning("Report value unavailable.", extra={"classification": "WARNING", "type": "REPORT"})
                 continue
             try:
                 async with ble_lock:
                     raw_value = await self.ble_client.read_gatt_char(char_entry["raw_uuid"])
             except Exception as error:
-                print(f"Failed to read report characteristic {uuid}: {error}")
+                self.session_logger.warning(f"Failed to read report value: {error}", extra={"classification": "WARNING", "type": "REPORT"})
                 continue
             value = self._decode_by_type(data_type, raw_value)
             if value is None:
-                print(f"Failed to decode report characteristic {uuid}.")
+                self.session_logger.warning("Failed to decode report value.", extra={"classification": "WARNING", "type": "REPORT"})
                 continue
             report_values[field_name] = value
+        self._normalize_status_fields(report_values)
+        self.session_logger.info("Report values received.", extra = {"classification":"INFO", "type": "REPORT"})
         return report_values
 
     def _decode_header(self, raw_value):
         header, sample_count = struct.unpack_from("<II", raw_value, 0)
-        if header != GRAPH_HEADER:
-            print(f"Invalid graph header, 0x{header:08X}")
+        if header not in (GRAPH_HEADER, 0xFFFFFFFF):
+            self.session_logger.info("Graph data was invalid.", extra={"classification": "LIVE", "type": "GRAPH"})
             return None
         sample_bytes = raw_value[8:]
         sample_length = len(sample_bytes) // 4
@@ -1129,7 +1406,7 @@ class DeviceSession(QObject):
         if sample_count == 0:
             return []
         samples = struct.unpack(f"<{sample_length}f", sample_bytes)
-        print(f"Graph header samples: {samples}")
+        self.session_logger.info("Graph data received.", extra={"classification": "LIVE", "type": "GRAPH"})
         return list(samples)
 
     def _decode_test_report_wss(self, payload):
@@ -1142,7 +1419,6 @@ class DeviceSession(QObject):
     def _decode_graph_wss(self, message):
         if message.startswith("GRAPH_BEGIN|"):
             sample_count, sample_period, overflow_count = message[12:].split("|")
-            print(f"\nsample count: {sample_count}, sample period: {sample_period}, overflow count: {overflow_count}")
             self.graph_sample_count = int(sample_count)
             self.graph_sample_period = int(sample_period)
             self.graph_overflow_count = int(overflow_count)
@@ -1157,27 +1433,27 @@ class DeviceSession(QObject):
                 if 0 <= index < self.graph_sample_count:
                     self.graph_samples[index] = float(sample)
         elif message.startswith("GRAPH_END"):
-            print(f"graph received and returned!")
+            self.session_logger.info(f"Graph received.", extra={"classification": "INFO", "type": "GRAPH"})
             return self.graph_sample_period, self.graph_samples.copy()
         return self.graph_sample_period, None
             
     async def _read_graph_ble(self):
         char_entry = self.find_char_entry(GRAPH_UUID)
         if char_entry is None:
-            print("Graph characteristic 6e31 was not found.")
+            self.session_logger.warning("Graph data is unavailable.", extra={"classification": "WARNING", "type": "GRAPH"})
             return None, []
         try:
             async with ble_lock:
                 raw_value = await self.ble_client.read_gatt_char(char_entry["raw_uuid"])
         except Exception as error:
-            print(f"Failed to read graph characteristic 6e31: {error}")
+            self.session_logger.warning(f"Failed to read graph data: {error}", extra={"classification": "WARNING", "type": "GRAPH"})
             return None, []
         if not raw_value:
             return None, []
         samples = self._decode_header(raw_value)
         if samples is None:
             return None, []
-        sample_period = None
+        sample_period = 500
         self.graph_samples = samples
         self.latest_graph = samples
         self.graph_updated.emit(samples)

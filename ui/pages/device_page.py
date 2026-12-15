@@ -1,7 +1,6 @@
 from qasync import asyncSlot
 
-from PySide6.QtCore import Qt, Signal, QRectF
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -50,9 +49,9 @@ class DeviceButton(QPushButton):
         bottom_layout.setContentsMargins(0, 0, 0, 0)
         bottom_layout.setSpacing(8)
 
-        self.battery_label = QLabel()
-        self.battery_label.setObjectName("deviceInfoLabel")
-        self.battery_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.value_label = QLabel("Val 03: --")
+        self.value_label.setObjectName("deviceInfoLabel")
+        self.value_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
         self.address_label = QLabel()
         self.address_label.setObjectName("deviceInfoLabel")
@@ -64,7 +63,7 @@ class DeviceButton(QPushButton):
         self.state_button.setEnabled(False)
         self.state_button.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
-        bottom_layout.addWidget(self.battery_label)
+        bottom_layout.addWidget(self.value_label)
         bottom_layout.addStretch()
         bottom_layout.addWidget(self.address_label)
         bottom_layout.addStretch()
@@ -78,7 +77,7 @@ class DeviceButton(QPushButton):
     def update_session(self, session: DeviceSession):
         self.session = session
         self.device_id = session.session_id
-        self.name_label.setText(session.name or "Unknown Device")
+        self.name_label.setText("Device")
         transport = session.active_transport or ""
         if transport == "WSS":
             address = session.wss_address or ""
@@ -91,8 +90,8 @@ class DeviceButton(QPushButton):
             self.transport_button.setText(transport)
             self.transport_button.setProperty("transport", transport)
         self.address_label.setText(str(address))
-        battery = session.latest_values.get("battery")
-        self._update_battery_icon(battery)
+        value_01 = session.latest_values.get("val_03")
+        self._update_value_label(value_01)
         state_name = session.state.name
         self.state_button.setText(state_name.replace("_", " "))
         self.state_button.setProperty("state", state_name)
@@ -103,46 +102,8 @@ class DeviceButton(QPushButton):
             f"Address/IP: {address}\n"
             f"State: {state_name}")
 
-    def _update_battery_icon(self, battery):
-        pixmap = QPixmap(44, 24)
-        pixmap.fill(Qt.GlobalColor.transparent)
-
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        outline = QColor("#2B656B")
-        painter.setPen(QPen(outline, 2))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(2, 4, 34, 16), 3, 3)
-        painter.drawRoundedRect(QRectF(37, 9, 4, 6), 1, 1)
-
-        if battery is None:
-            painter.setPen(outline)
-            painter.drawText(
-                QRectF(2, 4, 34, 16),
-                Qt.AlignmentFlag.AlignCenter,
-                "?")
-        else:
-            painter.setPen(outline)
-            painter.drawText(
-                QRectF(2, 4, 34, 16),
-                Qt.AlignmentFlag.AlignCenter,
-                f"{int(battery)}")
-            level = max(0, min(100, int(battery)))
-            if level < 20:
-                fill = QColor("#F67474")
-            elif level < 50:
-                fill = QColor("#FCDE70")
-            else:
-                fill = QColor("#8BFC8F")
-
-            fill_width = 26 * level / 100
-            if fill_width > 0:
-                painter.fillRect(QRectF(5, 7, fill_width, 10), fill)
-
-        painter.end()
-        self.battery_label.setPixmap(pixmap)
-        self.battery_label.setToolTip("Battery level unknown" if battery is None else f"Battery: {level}%")
+    def _update_value_label(self, value):
+        self.value_label.setText("Val 03: --" if value is None else f"Val 03: {value}")
 
     def set_active(self, active):
         self.setProperty("active", active)
@@ -173,10 +134,13 @@ class DevicePage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-
+        self.main_label = QLabel("No devices connected")
+        self.main_label.setObjectName("mainLabel")
+        self.second_label = QLabel("Open a scanner to get started.")
+        self.main_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.second_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title = QWidget()
         title.setObjectName("panelTitleBar")
-
         title_layout = QVBoxLayout(title)
         title_layout.setContentsMargins(0,0,0,0)
 
@@ -186,7 +150,8 @@ class DevicePage(QWidget):
         title_layout.addWidget(title_label)
 
         layout.addWidget(title)
-
+        layout.addWidget(self.main_label)
+        layout.addWidget(self.second_label)
         self.scroll_area = QScrollArea()
         self.scroll_area.setObjectName("devicePageScrollArea")
         self.scroll_area.setWidgetResizable(True)
@@ -208,7 +173,7 @@ class DevicePage(QWidget):
         bottom_bar.setObjectName("deviceBottomBar")
 
         bottom_layout = QHBoxLayout(bottom_bar)
-        bottom_layout.setContentsMargins(0,0,0,0)
+        bottom_layout.setContentsMargins(6,6,6,1)
         bottom_layout.setSpacing(8)
 
         self.connect_button = QPushButton("Scan BLE")
@@ -250,6 +215,8 @@ class DevicePage(QWidget):
         if button is not None:
             button.update_session(session)
             return
+        self.main_label.setVisible(False)
+        self.second_label.setVisible(False)
         button = DeviceButton(session)
         button.clicked.connect(lambda _checked=False, current_id=device_id: self.device_requested.emit(current_id))
         session.session_changed.connect(lambda current_session=session: self.update_session(current_session))
@@ -316,16 +283,16 @@ class DevicePage(QWidget):
         if session is None:
             return
         self._pending_session = session
-        if session.state.name != "DISCONNECTED":
+        if session.state.name not in ("DISCONNECTED", "IDLE"):
             self._show_confirmation(
                 "Disconnect Device",
-                f"Are you sure you want to disconnect {session.name}?",
+                "Are you sure you want to disconnect this device?",
                 self._disconnect_confirmed)
             return
 
         self._show_confirmation(
             "Remove Device",
-            f"Are you sure you want to remove {session.name}?",
+            "Are you sure you want to remove this device?",
             self._remove_confirmed)
 
     def _get_selected_session(self):
@@ -363,7 +330,7 @@ class DevicePage(QWidget):
             return
         self.remove_button.setEnabled(True)
         self.remove_button.setVisible(True)
-        if session.state.name == "DISCONNECTED":
+        if session.state.name in ("DISCONNECTED","IDLE"):
             self.remove_button.setText("Remove Device")
         else:
             self.remove_button.setText("Disconnect")

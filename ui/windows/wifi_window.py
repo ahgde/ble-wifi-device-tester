@@ -1,4 +1,4 @@
-import asyncio
+from qasync import asyncSlot
 import ipaddress
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -20,7 +20,7 @@ from PySide6.QtGui import QDoubleValidator
 from api.device_session import DeviceSession
 
 WIFI_DEFAULTS = {
-    "6e32": "Enter network SSID",
+    "6e32": "Enter value",
     "6e35": "192.168.1.",
     "6e36": "192.168.1.1",
     "6e37": "255.255.255.0",
@@ -74,21 +74,21 @@ class WifiWindow(QWidget):
         layout.setSpacing(8)
 
         self.ssid_field = ConfigureFieldWidget(
-            "6e32", "SSID", "",
+            "6e32", "Configuration 01",
             max_length=32,)
         self.password_field = ConfigureFieldWidget(
-            "6e33", "Password", "",
+            "6e33", "Configuration 02",
             max_length=64,)
         self.mode_field = ConfigureFieldWidget(
-            "6e34", "Mode", "",)
+            "6e34", "Configuration 03", "",)
         self.static_ip_field = ConfigureFieldWidget(
-            "6e35", "Static IP", "",
+            "6e35", "Configuration 04",
             max_length=15,)
         self.gateway_field = ConfigureFieldWidget(
-            "6e36", "Gateway", "",
+            "6e36", "Configuration 05",
             max_length=15,)
         self.netmask_field = ConfigureFieldWidget(
-            "6e37", "Netmask", "",
+            "6e37", "Configuration 06",
             max_length=15,)
 
         self.ssid_field.value_input.setPlaceholderText(WIFI_DEFAULTS["6e32"])
@@ -102,8 +102,8 @@ class WifiWindow(QWidget):
         self.mode_field.value_input = QComboBox()
         self.mode_field.value_input.setObjectName("parameterFieldLine")
         self.mode_field.value_input.setFixedWidth(110)
-        self.mode_field.value_input.addItem("DHCP", 0x00)
-        self.mode_field.value_input.addItem("STATIC", 0x01)
+        self.mode_field.value_input.addItem("Option 01", 0x00)
+        self.mode_field.value_input.addItem("Option 02", 0x01)
         self.mode_field.value_input.currentIndexChanged.connect(self._update_static_inputs)
         self.mode_field.layout().insertWidget(1, self.mode_field.value_input)
 
@@ -129,7 +129,7 @@ class WifiWindow(QWidget):
 
         self.wifi_apply_button = QPushButton("Apply")
         self.wifi_apply_button.setObjectName("wifiApplyButton")
-        self.wifi_apply_button.clicked.connect(self._enqueue_wifi_apply)
+        self.wifi_apply_button.clicked.connect(self._apply_wifi_config)
         layout.addWidget(self.wifi_apply_button)
 
         self.setFixedWidth(460)
@@ -160,7 +160,7 @@ class WifiWindow(QWidget):
         self.wifi_status_label = QLabel(
             "NOT CONFIGURED"
             if status_value in (None, "")
-            else str(status_value))
+            else "CONFIGURED")
         self.wifi_status_label.setObjectName("wifiStatusLabel")
 
         header_layout.addWidget(self.wifi_status_label)
@@ -184,18 +184,14 @@ class WifiWindow(QWidget):
             "6e38",
         ]
         for uuid in wifi_order:
-            char_entry = characteristic_map.get(uuid)
-            card = self._wifi_card_creation(uuid, char_entry)
+            card = self._wifi_card_creation(uuid)
             if card is not None:
                 details_layout.addWidget(card)
 
         wifi_layout.addWidget(self.wifi_details_widget)
-        self.grid_layout.addWidget(wifi_container)
         self._update_static_inputs()
 
-    def _wifi_card_creation(self, uuid, char_entry):
-        entry = self._entry_or_default(uuid, char_entry)
-
+    def _wifi_card_creation(self, uuid):
         card = QWidget()
         card.setObjectName("configureCard")
         card.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
@@ -206,10 +202,9 @@ class WifiWindow(QWidget):
 
         if uuid == "6e32":
             card.setFixedWidth(self.WIDE_CARD_WIDTH)
-            label = QLabel("SSID")
+            label = QLabel("Configuration 01")
             label.setObjectName("wifiLabel")
             label.setWordWrap(True)
-            label.setToolTip(f"{entry['name']} (-)\n" f"Expected data type: {entry['data_type']}\n" f"{entry['function']}")
 
             value_input = QLineEdit()
             value_input.setObjectName("wifiLine")
@@ -223,10 +218,9 @@ class WifiWindow(QWidget):
 
         elif uuid == "6e33":
             card.setFixedWidth(self.WIDE_CARD_WIDTH)
-            label = QLabel("Password")
+            label = QLabel("Configuration 02")
             label.setObjectName("wifiLabel")
             label.setWordWrap(True)
-            label.setToolTip(f"{entry['name']} (-)\n" f"Expected data type: {entry['data_type']}\n" f"{entry['function']}")
 
             value_input = QLineEdit()
             value_input.setObjectName("wifiLine")
@@ -241,15 +235,14 @@ class WifiWindow(QWidget):
 
         elif uuid == "6e34":
             card.setFixedWidth(self.CARD_WIDTH)
-            label = QLabel("Mode")
+            label = QLabel("Configuration 03")
             label.setObjectName("wifiLabel")
             label.setWordWrap(True)
-            label.setToolTip(f"{entry['name']} (-)\n" f"Expected data type: {entry['data_type']}\n" f"{entry['function']}")
 
             mode_input = QComboBox()
             mode_input.setObjectName("wifiModeCombo")
-            mode_input.addItem("DHCP", 0x00)
-            mode_input.addItem("STATIC", 0x01)
+            mode_input.addItem("Option 01", 0x00)
+            mode_input.addItem("Option 02", 0x01)
             mode_input.setFixedWidth(120)
 
             mode_input.currentIndexChanged.connect(self._update_static_inputs)
@@ -261,10 +254,9 @@ class WifiWindow(QWidget):
 
         elif uuid == "6e35":
             card.setFixedWidth(self.CARD_WIDTH)
-            label = QLabel("Static IP")
+            label = QLabel("Configuration 04")
             label.setObjectName("wifiLabel")
             label.setWordWrap(True)
-            label.setToolTip(f"{entry['name']} (-)\n" f"Expected data type: {entry['data_type']}\n" f"{entry['function']}")
 
             value_input = QLineEdit()
             value_input.setObjectName("wifiStaticLine")
@@ -278,10 +270,9 @@ class WifiWindow(QWidget):
 
         elif uuid == "6e36":
             card.setFixedWidth(self.CARD_WIDTH)
-            label = QLabel("Gateway")
+            label = QLabel("Configuration 05")
             label.setObjectName("wifiLabel")
             label.setWordWrap(True)
-            label.setToolTip(f"{entry['name']} (-)\n" f"Expected data type: {entry['data_type']}\n" f"{entry['function']}")
 
             value_input = QLineEdit()
             value_input.setObjectName("wifiStaticLine")
@@ -295,10 +286,9 @@ class WifiWindow(QWidget):
 
         elif uuid == "6e37":
             card.setFixedWidth(self.CARD_WIDTH)
-            label = QLabel("Netmask")
+            label = QLabel("Configuration 06")
             label.setObjectName("wifiLabel")
             label.setWordWrap(True)
-            label.setToolTip(f"{entry['name']} (-)\n" f"Expected data type: {entry['data_type']}\n" f"{entry['function']}")
 
             value_input = QLineEdit()
             value_input.setObjectName("wifiStaticLine")
@@ -314,7 +304,7 @@ class WifiWindow(QWidget):
             card.setFixedWidth(self.CARD_WIDTH)
             self.wifi_apply_button = QPushButton("Apply")
             self.wifi_apply_button.setObjectName("wifiApplyButton")
-            self.wifi_apply_button.clicked.connect(self._enqueue_wifi_apply)
+            self.wifi_apply_button.clicked.connect(self._apply_wifi_config)
 
             row_layout.addStretch()
             row_layout.addWidget(self.wifi_apply_button)
@@ -350,30 +340,20 @@ class WifiWindow(QWidget):
                 mode_input.setCurrentIndex(index)
         self._update_static_inputs()
 
-    def _enqueue_wifi_apply(self):
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(self._apply_wifi_config())
-        except RuntimeError:
-            pass
-
+    @asyncSlot()
     async def _apply_wifi_config(self):
-        serial_input = self.session.serial_no
         ssid_input = self.wifi_inputs.get("6e32")
         password_input = self.wifi_inputs.get("6e33")
         mode_input = self.wifi_inputs.get("6e34")
         ip_input = self.wifi_inputs.get("6e35")
         gateway_input = self.wifi_inputs.get("6e36")
         netmask_input = self.wifi_inputs.get("6e37")
-        if not isinstance(serial_input, QLineEdit):
-            return
         if not isinstance(ssid_input, QLineEdit):
             return
         if not isinstance(password_input, QLineEdit):
             return
         if not isinstance(mode_input, QComboBox):
             return
-        serial_no = serial_input.text().strip() or serial_input.placeholderText().strip()
         ssid = ssid_input.text().strip()
         if not ssid:
             stored_ssid = ssid_input.placeholderText().strip()
@@ -381,26 +361,17 @@ class WifiWindow(QWidget):
                 ssid = stored_ssid
         password = password_input.text().strip()
         mode = mode_input.currentData()
-        if not serial_no:
-            self.messagebox.emit(
-                "Invalid Wi-Fi Configuration",
-                "The device must have a serial no. to connect to Wi-Fi. Enter one and try again.",)
-            serial_input.setFocus()
-            self.scroll_area.ensureWidgetVisible(serial_input)
-            return
         if not ssid:
             self.messagebox.emit(
-                "Invalid Wi-Fi Configuration",
-                "Enter a Wi-Fi SSID before applying Wi-Fi configuration.",)
+                "Invalid Configuration",
+                "Enter a value for Configuration 01 before applying.",)
             ssid_input.setFocus()
-            self.scroll_area.ensureWidgetVisible(ssid_input)
             return
         if not password:
             self.messagebox.emit(
-                "Invalid Wi-Fi Configuration",
-                "Enter the Wi-Fi password before applying Wi-Fi configuration.",)
+                "Invalid Configuration",
+                "Enter a value for Configuration 02 before applying.",)
             password_input.setFocus()
-            self.scroll_area.ensureWidgetVisible(password_input)
             return
         wifi_values = {"6e32": ssid, "6e33": password, "6e34": mode,}
         if mode == 0x01:
@@ -411,24 +382,21 @@ class WifiWindow(QWidget):
             netmask = netmask_input.text().strip() or netmask_input.placeholderText().strip()
             if not static_ip:
                 self.messagebox.emit(
-                    "Invalid Wi-Fi Configuration",
-                    "Enter a static IP address before applying Wi-Fi configuration.",)
+                    "Invalid Configuration",
+                    "Enter a value for Configuration 04 before applying.",)
                 ip_input.setFocus()
-                self.scroll_area.ensureWidgetVisible(ip_input)
                 return
             if not gateway:
                 self.messagebox.emit(
-                    "Invalid Wi-Fi Configuration",
-                    "Enter a gateway before applying Wi-Fi configuration.",)
+                    "Invalid Configuration",
+                    "Enter a value for Configuration 05 before applying.",)
                 gateway_input.setFocus()
-                self.scroll_area.ensureWidgetVisible(gateway_input)
                 return
             if not netmask:
                 self.messagebox.emit(
-                    "Invalid Wi-Fi Configuration",
-                    "Enter a netmask before applying Wi-Fi configuration.",)
+                    "Invalid Configuration",
+                    "Enter a value for Configuration 06 before applying.",)
                 netmask_input.setFocus()
-                self.scroll_area.ensureWidgetVisible(netmask_input)
                 return
             try:
                 ipaddress.IPv4Address(static_ip)
@@ -436,25 +404,22 @@ class WifiWindow(QWidget):
                 ipaddress.IPv4Network(f"0.0.0.0/{netmask}")
             except (ipaddress.AddressValueError, ipaddress.NetmaskValueError):
                 self.messagebox.emit(
-                    "Invalid Wi-Fi Configuration",
-                    "Enter valid Static IP, Gateway and Netmask values.",)
+                    "Invalid Configuration",
+                    "Enter valid values for Configurations 04-06.",)
                 ip_input.setFocus()
-                self.scroll_area.ensureWidgetVisible(ip_input)
                 return
             wifi_values["6e35"] = static_ip
             wifi_values["6e36"] = gateway
             wifi_values["6e37"] = netmask
-        self.session.set_serial_no(serial_no)
         await self.session.apply_wifi_config(wifi_values)
 
     def _on_wifi_ip_conflict(self, ip):
         self.messagebox.emit(
-            "Static IP Already In Use",
-            f"{ip} is already assigned to another device. Use a different static IP.",)
+            "Configuration Value Already In Use",
+            f"{ip} is already assigned to another device. Use a different value.",)
         ip_input = self.wifi_inputs.get("6e35")
         if isinstance(ip_input, QLineEdit):
             ip_input.setFocus()
-            self.scroll_area.ensureWidgetVisible(ip_input)
 
     def _update_static_inputs(self, _index=None):
         mode_input = self.wifi_inputs.get("6e34")
@@ -465,17 +430,6 @@ class WifiWindow(QWidget):
             value_input = self.wifi_inputs.get(uuid)
             if isinstance(value_input, QLineEdit):
                 value_input.setEnabled(static_enabled)
-
-    def _entry_or_default(self, uuid, char_entry):
-        if char_entry is not None:
-            return char_entry
-        print(f"Characteristic {uuid} was not found on this device.")
-        return {
-            "uuid": uuid,
-            "name": uuid.upper(),
-            "data_type": "unknown",
-            "function": "Not available on this device",
-            "raw_uuid": uuid,}
 
     def toggle(self):
         if self.isVisible():

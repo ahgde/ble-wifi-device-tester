@@ -1,9 +1,13 @@
 import sqlite3
 import uuid
 
+from app_paths import user_data_path
+
 
 class DeviceRegistry:
-    def __init__(self, db_path="devices.db"):
+    def __init__(self, db_path=None):
+        if db_path is None:
+            db_path = user_data_path("devices.db")
         self.connection = sqlite3.connect(db_path)
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("""

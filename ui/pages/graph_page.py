@@ -14,8 +14,8 @@ class GraphPage(QWidget):
         self.setObjectName("graphPage")
 
         self.session = session
-        self.pressure_values = []
-        self.time_values = []
+        self.val_01_values = []
+        self.val_02_values = []
         self.test_running = False
 
         layout = QVBoxLayout(self)
@@ -45,11 +45,11 @@ class GraphPage(QWidget):
         content_layout.setSpacing(8)
 
         self.graph_widget = pg.PlotWidget()
-        self.graph_widget.setObjectName("pressureGraph")
+        self.graph_widget.setObjectName("valueGraph")
         self.graph_widget.setBackground("#163C41")
 
-        self.graph_widget.setLabel("left", "Pressure", units="Pa")
-        self.graph_widget.setLabel("bottom", "Total Time", units="s")
+        self.graph_widget.setLabel("left", "Val 01")
+        self.graph_widget.setLabel("bottom", "Val 02")
 
         self.graph_widget.showGrid(x=True, y=True, alpha=0.25)
         self.graph_widget.setMouseEnabled(x=True, y=True)
@@ -80,29 +80,29 @@ class GraphPage(QWidget):
         if not self.test_running:
             return
 
-        pressure = data.get("pressure")
-        total_time = data.get("total_time")
+        value_01 = data.get("val_04")
+        value_02 = data.get("val_14")
 
-        if pressure in (None, "") or total_time in (None, ""):
+        if value_01 in (None, "") or value_02 in (None, ""):
             return
 
         try:
-            pressure = float(pressure)
-            total_time = float(total_time)
+            value_01 = float(value_01)
+            value_02 = float(value_02)
         except (TypeError, ValueError):
             return
 
-        self.pressure_values.append(pressure)
-        self.time_values.append(total_time)
+        self.val_01_values.append(value_01)
+        self.val_02_values.append(value_02)
 
-        self.graph_curve.setData(self.time_values, self.pressure_values)
+        self.graph_curve.setData(self.val_02_values, self.val_01_values)
 
-        if len(self.time_values) > 1:
-            self.graph_widget.setXRange(self.time_values[0], self.time_values[-1])
+        if len(self.val_02_values) > 1:
+            self.graph_widget.setXRange(self.val_02_values[0], self.val_02_values[-1])
 
     def clear_graph(self):
-        self.pressure_values.clear()
-        self.time_values.clear()
-
-        self.graph_curve.clear()
+        self.val_01_values.clear()
+        self.val_02_values.clear()
+        self.graph_curve.setData([], [])
         self.graph_widget.enableAutoRange(axis=pg.ViewBox.XYAxes, enable=True)
+        self.graph_curve.clear()

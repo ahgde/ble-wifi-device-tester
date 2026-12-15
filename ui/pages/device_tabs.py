@@ -23,7 +23,6 @@ class DeviceTabs(QWidget):
         self.device_page = device_page
         self.device_ids = []
         self._current_device_id = None
-
         self.test_stack = QStackedWidget()
         self.graph_stack = QStackedWidget()
 

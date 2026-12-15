@@ -32,6 +32,20 @@ TEST_PARAMETER_DEFAULTS = {
     "6e0c": "1",
 }
 
+SAFE_TEST_PARAMETERS = {
+    "6e01": "50.0",
+    "6e02": "25",
+    "6e03": "30",
+    "6e04": "30",
+    "6e05": "120.0",
+    "6e06": "100.0",
+    "6e07": "120",
+    "6e09": "TEST_USER_1",
+    "6e0a": "USER_01",
+    "6e0b": "EQUIP_01",
+    "6e0c": "1",
+}
+
 class TestFieldWidget(QWidget):
     def __init__(self, label_text, unit_text="", parent=None):
         super().__init__(parent)
@@ -92,6 +106,12 @@ class TestStatusWidget(QWidget):
         self.device_status_button.setObjectName("deviceStatusButton")
         self.device_status_button.setEnabled(False)
 
+        self.status_01_button = QPushButton("Ready")
+        self.status_01_button.setObjectName("deviceStatusButton")
+        self.status_01_button.setEnabled(False)
+        self.status_01_button.setVisible(False)
+        self.status_01_button.setFixedSize(75,30)
+
         self.view_report_button = QPushButton("View Test Report")
         self.view_report_button.setObjectName("viewReportButton")
         self.view_report_button.clicked.connect(self.report_requested.emit)
@@ -99,55 +119,65 @@ class TestStatusWidget(QWidget):
         layout.addWidget(self.test_status_button)
         layout.addWidget(self.device_status_button)
         layout.addStretch()
+        layout.addWidget(self.status_01_button)
         layout.addWidget(self.view_report_button)
 
     def set_test_status(self, status):
-        if status in ("Standby", None, ""):
+        if status in ("Result 05", None):
             status_text = "Idle"
-        elif status == "New_test":
+        elif status == "Result 06":
             status_text = "Ready"
-        elif status == "Test_Pass":
+        elif status == "Result 01":
             status_text = "Passed"
-        elif status == "Test in Progress":
+        elif status == "Result 04":
             status_text = "In Progress"
-        elif status == "abort":
+        elif status == "Result 03":
             status_text = "Aborted"
-        elif status == "Ready for testing":
-            status_text = "Ready"
-        else:
+        elif status == "Result 02":
             status_text = "Failed"
-        self.test_status_button.setText(f"Test Status: {status_text}")
-        if status == "Test_Pass":
-            result = "pass"
-        elif status == "abort":
-            result = "aborted"
-        elif status in ("Ready for testing", "Standby", "New_test"):
-            result = "ready"
-        elif status == "Test in Progress":
-            result = "pending"
-        elif status in (None, ""):
-            result = "ready"
         else:
+            status_text = "Active" if status else "Idle"
+        self.test_status_button.setText(f"Test Status: {status_text}")
+        if status == "Result 01":
+            result = "pass"
+        elif status == "Result 03":
+            result = "aborted"
+        elif status == "Result 02":
             result = "fail"
+        elif status in ("Result 05", "Result 06"):
+            result = "ready"
+        elif status == "Result 04":
+            result = "pending"
+        else:
+            result = "ready"
         self.setProperty("testResult", result)
         self._refresh_style(self)
 
     def set_device_status(self, status):
-        if status in ("Standby", None, ""):
+        if status in ("Status 05", None):
             status_text = "Idle"
-        elif status in ("Complete", "Test_Pass"):
+        elif status in ("Status 01", "Status 02", "Status 03"):
+            status_text = "Active"
+        elif status == "Status 04":
             status_text = "Completed"
+        elif status == "Status 06":
+            status_text = "Failed"
         else:
-            status_text = "In Progress"
+            status_text = "Active" if status else "Idle"
 
         text = status_text if status_text not in (None, "") else "--"
         self.device_status_button.setText(f"Device Status: {text}")
+
+    def set_status_01(self, status):
+        if status == True:
+            self.status_01_button.setVisible(True)
+        else:
+            self.status_01_button.setVisible(False)
 
     def _refresh_style(self, widget):
         widget.style().unpolish(widget)
         widget.style().polish(widget)
         widget.update()
-
 
 class TestPage(QWidget):
     def __init__(self, session, parent=None):
@@ -160,6 +190,8 @@ class TestPage(QWidget):
         self._configure_window = None
         self._test_active = False
         self._has_test_been_active = False
+        self._status_01_complete = self.session._status_01_complete
+        self.session.status_01_changed.connect(self._on_status_01_changed)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -171,7 +203,7 @@ class TestPage(QWidget):
         title_layout.setContentsMargins(12, 8, 12, 8)
         title_layout.setSpacing(8)
 
-        title_label = QLabel(f"{session.name}")
+        title_label = QLabel("Device")
         title_label.setObjectName("panelTitleLabel")
 
         self.new_test_button = QPushButton("Start Test")
@@ -216,56 +248,56 @@ class TestPage(QWidget):
         top_layout = QHBoxLayout()
         top_layout.setSpacing(12)
 
-        self.pressure_field = TestFieldWidget("Pressure", "Pa")
-        self.test_field_01_field = TestFieldWidget("Test Field 01", "")
-        self.temperature_field = TestFieldWidget("Temperature", "\u00b0C")
+        self.val_04_field = TestFieldWidget("Val 04")
+        self.val_06_field = TestFieldWidget("Val 06")
+        self.val_05_field = TestFieldWidget("Val 05")
 
-        for field in (self.pressure_field, self.test_field_01_field, self.temperature_field):
+        for field in (self.val_04_field, self.val_06_field, self.val_05_field):
             field.setMinimumSize(180, 90)
             top_layout.addWidget(field)
 
         bottom_layout = QHBoxLayout()
         bottom_layout.setSpacing(12)
 
-        test_fields_layout = QGridLayout()
-        test_fields_layout.setObjectName("testFieldsLayout")
-        test_fields_layout.setSpacing(8)
+        hold_stable_layout = QGridLayout()
+        hold_stable_layout.setObjectName("holdstableLayout")
+        hold_stable_layout.setSpacing(8)
 
-        self.test_field_04_field = TestFieldWidget("Test Field 04", "")
-        self.test_field_02_field = TestFieldWidget("Test Field 02", "")
-        self.test_field_05_field = TestFieldWidget("Test Field 05", "")
-        self.test_field_03_field = TestFieldWidget("Test Field 03", "")
-        self.test_field_08_field = TestFieldWidget("Test Field 08", "")
-        self.test_field_07_field = TestFieldWidget("Test Field 07", "")
-        self.test_field_06_field = TestFieldWidget("Test Field 06", "")
-        self.total_time_field = TestFieldWidget("Total Time", "s")
-        self.test_field_09_field = TestFieldWidget("Test Field 09", "")
+        self.val_09_field = TestFieldWidget("Val 09")
+        self.val_07_field = TestFieldWidget("Val 07")
+        self.val_11_field = TestFieldWidget("Val 11")
+        self.val_10_field = TestFieldWidget("Val 10")
+        self.val_08_field = TestFieldWidget("Val 08")
+        self.val_14_field = TestFieldWidget("Val 14")
+        self.val_13_field = TestFieldWidget("Val 13")
+        self.val_12_field = TestFieldWidget("Val 12")
+        self.val_16_field = TestFieldWidget("Val 16")
 
         grid_fields = [
-            (self.test_field_04_field, 0, 0),
-            (self.test_field_02_field, 0, 1),
-            (self.test_field_06_field, 0, 2),
+            (self.val_09_field, 0, 0),
+            (self.val_07_field, 0, 1),
+            (self.val_11_field, 0, 2),
 
-            (self.test_field_05_field, 1, 0),
-            (self.test_field_03_field, 1, 1),
-            (self.total_time_field, 1, 2),
+            (self.val_10_field, 1, 0),
+            (self.val_08_field, 1, 1),
+            (self.val_14_field, 1, 2),
 
-            (self.test_field_08_field, 2, 0),
-            (self.test_field_07_field, 2, 1),
-            (self.test_field_09_field, 2, 2)
+            (self.val_13_field, 2, 0),
+            (self.val_12_field, 2, 1),
+            (self.val_16_field, 2, 2)
         ]
 
         for field, row, col in grid_fields:
             field.setMinimumSize(130, 65)
             field.setProperty("compact", True)
-            test_fields_layout.addWidget(field, row, col)
+            hold_stable_layout.addWidget(field, row, col)
 
         self.test_status_widget = TestStatusWidget()
         self.test_status_widget.setMaximumWidth(450)
         self.test_status_widget.setMinimumWidth(360)
         self.test_status_widget.report_requested.connect(self._open_test_report)
 
-        bottom_layout.addLayout(test_fields_layout)
+        bottom_layout.addLayout(hold_stable_layout)
         bottom_layout.addWidget(self.test_status_widget)
 
         self.live_data_widget = QWidget()
@@ -290,30 +322,28 @@ class TestPage(QWidget):
         self.session.messagebox.connect(self._show_messagebox)
 
     def _on_test_data_updated(self, data):
-        self.pressure_field.set_value(data.get("pressure"))
-        self.test_field_01_field.set_value(data.get("test_field_01"))
-        self.temperature_field.set_value(data.get("temperature"))
+        self.val_04_field.set_value(data.get("val_04"))
+        self.val_05_field.set_value(data.get("val_05"))
+        self.val_06_field.set_value(data.get("val_06"))
+        self.val_07_field.set_value(data.get("val_07"))
+        self.val_08_field.set_value(data.get("val_08"))
+        self.val_09_field.set_value(data.get("val_09"))
+        self.val_10_field.set_value(data.get("val_10"))
+        self.val_11_field.set_value(data.get("val_11"))
+        self.val_12_field.set_value(data.get("val_12"))
+        self.val_13_field.set_value(data.get("val_13"))
+        self.val_14_field.set_value(data.get("val_14"))
 
-        self.test_field_04_field.set_value(data.get("test_field_04"))
-        self.test_field_02_field.set_value(data.get("test_field_02"))
-        self.test_field_05_field.set_value(data.get("test_field_05"))
-        self.test_field_03_field.set_value(data.get("test_field_03"))
-        self.test_field_08_field.set_value(data.get("test_field_08"))
-        self.test_field_07_field.set_value(data.get("test_field_07"))
-
-        self.test_field_06_field.set_value(data.get("test_field_06"))
-        self.total_time_field.set_value(data.get("total_time"))
-
-        pressure = data.get("pressure")
-        test_field_02 = data.get("test_field_02")
-        if pressure is not None and test_field_02 not in (None, "0.00"):
+        value_04 = data.get("val_04")
+        value_07 = data.get("val_07")
+        if value_04 is not None and value_07 not in (None, "0.00"):
             try:
-                test_field_09 = round(float(test_field_02) - float(pressure), 2)
-                self.test_field_09_field.set_value(test_field_09)
+                value_12 = round(float(value_07) - float(value_04), 2)
+                self.val_16_field.set_value(value_12)
             except (TypeError, ValueError):
-                self.test_field_09_field.set_value(None)
+                self.val_16_field.set_value(None)
         else:
-            self.test_field_09_field.set_value(None)
+            self.val_16_field.set_value(None)
 
     def _on_status_updated(self, test_status, device_status):
         self.test_status_widget.set_test_status(test_status)
@@ -328,7 +358,6 @@ class TestPage(QWidget):
         self.set_configure_button.setEnabled(connected and not running)
         self.set_parameters_button.setEnabled(connected and not running)
         self.test_status_widget.view_report_button.setEnabled(connected and not running)
-        
         self.abort_test_button.setVisible(running)
         self.abort_test_button.setEnabled(running)
 
@@ -337,8 +366,48 @@ class TestPage(QWidget):
         values["6e08"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.session.save_parameters(values)
 
+    def _on_status_01_changed(self, ready: bool) -> None:
+        self._status_01_complete = ready
+        self.test_status_widget.set_status_01(ready)
+
+    def _confirm_start_with_safe_parameters(self) -> bool:
+        reply = QMessageBox.question(
+            self,
+            "Test Not Ready",
+            f"The test will run with these parameters:\n\n"
+            f"Parameter 01:       50.0\n"
+            f"Parameter 02:       25\n"
+            f"Parameter 03:       30\n"
+            f"Parameter 04:       30\n"
+            f"Parameter 05:       120.0\n"
+            f"Parameter 06:       100.0\n"
+            f"Parameter 07:       120\n"
+            f"USERNAME:       TEST_USER_1\n"
+            f"User ID:       USER_01\n"
+            f"Equipment ID:       EQUIP_01\n"
+            f"Port Number:       1\n\n"
+            f"Do you want to continue?",
+            QMessageBox.StandardButton.No | QMessageBox.StandardButton.Yes,
+            QMessageBox.StandardButton.No)
+        return reply == QMessageBox.StandardButton.Yes
+
     @asyncSlot()
     async def _start_new_test(self):
+        if not self._status_01_complete:
+            if not self._confirm_start_with_safe_parameters():
+                return
+            original_parameters = self.session.pending_test_parameters
+            self.session.pending_test_parameters = SAFE_TEST_PARAMETERS.copy()
+            try:
+                await self.session._send_test_parameters()
+                await self.session.start_new_test()
+                if not self._has_test_been_active:
+                    self._has_test_been_active = True
+            except Exception:
+                pass
+            finally:
+                self.session.pending_test_parameters = original_parameters
+            return
         if self.session.has_saved_parameters():
             try:
                 try:
@@ -357,17 +426,17 @@ class TestPage(QWidget):
                                         "No saved parameters",
                                         f"No saved test parameters found. Would you like to start the test using default test parameters?\n\n\n"
                                         f"Defaults:\n"
-                                        f"PARAMETER_01:       500.0\n"
-                                        f"PARAMETER_02:       25\n"
-                                        f"PARAMETER_03:       60\n"
-                                        f"PARAMETER_04:       30\n"
-                                        f"PARAMETER_05:       150.0\n"
-                                        f"PARAMETER_06:       100.0\n"
-                                        f"PARAMETER_07:       120\n"
-                                        f"PARAMETER_09:       TEST_USER_1\n"
-                                        f"PARAMETER_10:       USER_01\n"
-                                        f"PARAMETER_11:       EQUIP_01\n"
-                                        f"PARAMETER_12:       1\n\n",
+                                        f"Parameter 01:       500.0\n"
+                                        f"Parameter 02:       25\n"
+                                        f"Parameter 03:       60\n"
+                                        f"Parameter 04:       30\n"
+                                        f"Parameter 05:       150.0\n"
+                                        f"Parameter 06:       100.0\n"
+                                        f"Parameter 07:       120\n"
+                                        f"USERNAME:       TEST_USER_1\n"
+                                        f"User ID:       USER_01\n"
+                                        f"Equipment ID:       EQUIP_01\n"
+                                        f"Port Number:       1\n\n",
                                         QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,
                                         QMessageBox.StandardButton.No)
             if reply == QMessageBox.StandardButton.Yes:
@@ -419,10 +488,6 @@ class TestPage(QWidget):
     async def _toggle_configure_window(self):
         if self._configure_window is None:
             self._configure_window = ConfigureWindow(self.session, self.set_configure_button)
-        if self.session.has_ble():
-            await self.session._ble_read_configuration()
-        if self.session.has_wss():
-            await self.session._wss_request_configuration()
         self._configure_window.toggle()
 
     def _toggle_wifi_window(self):

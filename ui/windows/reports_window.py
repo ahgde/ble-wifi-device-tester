@@ -26,8 +26,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
 
-from ui.windows.test_report import TestReportWindow
-
+from ui.windows.test_report import TestReportWindow, REPORT_DISPLAY_FIELDS
 
 class ReportsWindow(QWidget):
     def __init__(self, report_database, device_sessions=None, parent=None):
@@ -189,8 +188,7 @@ class ReportsWindow(QWidget):
             card_layout.setContentsMargins(10,5,10,5)
             card_layout.setSpacing(10)
             details_layout = QHBoxLayout()
-            device_name = report.get("device_name") or "Unknown device"
-            device_label = QLabel(device_name)
+            device_label = QLabel("Device")
             device_label.setObjectName("reportDeviceName")
             created_at = QLabel(self._format_timestamp(report["created_at"]))
             created_at.setObjectName("reportCreatedAt")
@@ -201,9 +199,10 @@ class ReportsWindow(QWidget):
             options_button = QToolButton()
             options_button.setText("⋮")
             options_button.setFixedSize(24, 28)
-            options_button.setStyleSheet("QToolButton { border: none; padding: 0px; background: transparent; font-size: 28px; } QToolButton::menu-indicator { image: none; }")
+            options_button.setObjectName("reportOptionsButton")
             options_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             options_menu = QMenu(options_button)
+            options_menu.setObjectName("reportOptionsMenu")
             json_action = options_menu.addAction("Export to JSON")
             pdf_action = options_menu.addAction("Export to PDF")
             delete_action = options_menu.addAction("Delete")
@@ -248,15 +247,15 @@ class ReportsWindow(QWidget):
 
     def _get_report_result(self, report):
         report_values = report.get("report_values") or {}
-        return str(report_values.get("test_status") or "").strip()
+        return str(report_values.get("status_02") or "").strip()
 
     def _get_result_category(self, report):
         result = self._get_report_result(report).strip().casefold()
-        if result == "test_pass":
+        if result == "result 01":
             return "pass"
-        if result == "abort":
+        if result == "result 03":
             return "aborted"
-        if result:
+        if result == "result 02":
             return "fail"
         return "unknown"
 
@@ -303,8 +302,7 @@ class ReportsWindow(QWidget):
             QMessageBox.warning(self, "Export Failed", "This report could not be found.")
             self.load_reports()
             return
-        device_name = report_data.get("device_name") or "Test Report"
-        default_name = f"{device_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        default_name = f"Report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
         file_path, _ = QFileDialog.getSaveFileName(
             self,
             "Export Report",
@@ -316,6 +314,31 @@ class ReportsWindow(QWidget):
         if not file_path.lower().endswith(".json"):
             file_path += ".json"
         try:
+            report_data["device_name"] = "Device"
+            report_values = report_data.get("report_values", {})
+            display_names = {
+                field_name: label_text
+                for field_name, label_text, _unit in REPORT_DISPLAY_FIELDS}
+            export_values = {}
+            next_value_number = len(REPORT_DISPLAY_FIELDS) + 1
+            for field_name, value in report_values.items():
+                label = display_names.get(field_name)
+                if label is None:
+                    label = f"Val {next_value_number:02d}"
+                    next_value_number += 1
+                if field_name == "status_02" and value not in (None, ""):
+                    value = (
+                        "Passed" if value == "Result 01"
+                        else "Aborted" if value == "Result 03"
+                        else "Failed")
+                elif field_name == "status_01" and value not in (None, ""):
+                    value = (
+                        "Idle" if value == "Status 05"
+                        else "Complete" if value == "Status 04"
+                        else "Failed" if value == "Status 06"
+                        else "Active")
+                export_values[label] = value
+            report_data["report_values"] = export_values
             with open(file_path, "w", encoding="utf-8") as file:
                 json.dump(report_data, file, indent=4, ensure_ascii=False)
         except (OSError, TypeError, ValueError) as error:
@@ -323,69 +346,139 @@ class ReportsWindow(QWidget):
             return
 
     def export_pdf(self, report_id):
+        import io
+        import matplotlib.pyplot as plt
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, KeepTogether, Table, TableStyle
         report_data = self.report_database.get_report(report_id)
         if report_data is None:
             QMessageBox.warning(self, "Export Failed", "This report could not be found.")
             self.load_reports()
             return
-        device_name = report_data.get("device_name") or "Test Report"
+        device_name = "Report"
+        report_values = report_data.get("report_values", {})
+        graph_samples = report_data.get("graph_values", [])
+        sample_period = report_data.get("sample_period", 500)
+        test_date = report_values.get("date_time") or "Not available"
+        test_status = report_values.get("status_02", "")
+        if test_status == "Result 01":
+            result_text = "Test Pass"
+        elif test_status == "Result 03":
+            result_text = "Test Aborted"
+        elif test_status == "Result 02":
+            result_text = "Test Failed"
+        else:
+            result_text = "..."
         default_name = f"{device_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-        file_path, _ = QFileDialog.getSaveFileName(self, "Export Report as PDF", str(Path.home() / default_name), "PDF Files (*.pdf)")
+        file_path, _ = QFileDialog.getSaveFileName(self, "Export Report as PDF", str(Path.home() / "Documents" / default_name), "PDF Files (*.pdf)")
         if not file_path:
             return
         if not file_path.lower().endswith(".pdf"):
             file_path += ".pdf"
+        page_background = "#85E6F1"
+        dark_border_text = "#2B656B"
+        header_border = "#163C41"
+        header_background = "#2B656B"
+        body_text = "#103A40"
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle("ReportTitle", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=18, leading=22, alignment=TA_CENTER, textColor=colors.HexColor(header_border), spaceAfter=10)
+        heading_style = ParagraphStyle("ReportHeading", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=14, leading=17, alignment=TA_CENTER, textColor=colors.HexColor(dark_border_text), spaceBefore=8, spaceAfter=6)
+        field_style = ParagraphStyle("ReportField", parent=styles["Normal"], fontName="Helvetica", fontSize=11, leading=15, alignment=TA_LEFT, textColor=colors.HexColor(body_text), spaceAfter=0)
+        meta_style = ParagraphStyle("ReportMeta", parent=styles["Normal"], fontName="Helvetica", fontSize=12, leading=16, alignment=TA_CENTER, textColor=colors.HexColor(body_text), spaceAfter=6)
+        story = []
+        story.append(Paragraph(device_name, title_style))
+        story.append(Paragraph(f"<b>Test Date:</b> {test_date}", meta_style))
+        story.append(Paragraph(f"<b>Test Status:</b> {result_text}", meta_style))
+        story.append(Spacer(1, 18))
+        report_rows = []
+        for field_name, label_text, unit_text in REPORT_DISPLAY_FIELDS:
+            value = report_values.get(field_name)
+            if field_name == "status_02" and value not in (None, ""):
+                value = (
+                    "Passed" if value == "Result 01"
+                    else "Aborted" if value == "Result 03"
+                    else "Failed")
+            elif field_name == "status_01" and value not in (None, ""):
+                value = (
+                    "Idle" if value == "Status 05"
+                    else "Complete" if value == "Status 04"
+                    else "Failed" if value == "Status 06"
+                    else "Active")
+            value_text = "--" if value in (None, "") else str(value)
+            unit_text = f" {unit_text}" if unit_text else ""
+            label_paragraph = Paragraph(f"<b>{label_text}:</b>", field_style)
+            value_paragraph = Paragraph(f"{value_text}{unit_text}", field_style)
+            report_rows.append([label_paragraph, value_paragraph])
+        report_table = Table(report_rows, colWidths=[95 * mm, 45 * mm], hAlign="CENTER")
+        report_table.setStyle(TableStyle([
+            ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ("LINEBELOW", (0, 0), (-1, -1), 0, colors.transparent),
+            ("BOX", (0, 0), (-1, -1), 0, colors.transparent)
+        ]))
+        story.append(report_table)
+        story.append(Spacer(1, 16))
+        graph_buffer = io.BytesIO()
+        figure, axis = plt.subplots(figsize=(7.0, 3.8))
+        x_values = [index * (sample_period / 1000.0) for index in range(len(graph_samples))]
+        axis.plot(x_values, graph_samples, linewidth=2)
+        axis.set_xlabel("Val 02")
+        axis.set_ylabel("Val 01")
+        axis.grid(True, alpha=0.25)
+        if len(graph_samples) > 1:
+            axis.set_xlim(0, (len(graph_samples) - 1) * (sample_period / 1000.0))
+        figure.tight_layout()
+        figure.savefig(graph_buffer, format="png", dpi=180)
+        plt.close(figure)
+        graph_buffer.seek(0)
+        graph_image = Image(graph_buffer, width=170 * mm, height=92 * mm, kind="proportional")
+        graph_image.hAlign = "CENTER"
+        graph_frame = Table([[graph_image]], colWidths=[172 * mm], hAlign="CENTER")
+        graph_frame.setStyle(TableStyle([
+            ("BOX", (0, 0), (-1, -1), 1.5, colors.HexColor(header_border)),
+            ("LEFTPADDING", (0, 0), (-1, -1), 1 * mm),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 1 * mm),
+            ("TOPPADDING", (0, 0), (-1, -1), 1 * mm),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 1 * mm)
+        ]))
+        story.append(KeepTogether([
+            Paragraph("Graph", heading_style),
+            graph_frame
+        ]))
+        story.append(Spacer(1, 12))
+        signature_data = report_data.get("signature")
+        if signature_data:
+            try:
+                signature_buffer = io.BytesIO(signature_data)
+                signature_image = Image(signature_buffer, width=55 * mm, height=22 * mm, kind="proportional")
+                signature_image.hAlign = "CENTER"
+                story.append(Paragraph("Signature", heading_style))
+                story.append(signature_image)
+            except (OSError, ValueError, TypeError) as error:
+                story.append(Paragraph(f"<b>Signature:</b> Could not load the saved signature image: {error}", field_style))
+        else:
+            story.append(Paragraph("<b>Signature:</b> --", field_style))
+        document = SimpleDocTemplate(file_path, pagesize=A4, rightMargin=15 * mm, leftMargin=15 * mm, topMargin=15 * mm, bottomMargin=15 * mm)
+        def draw_page(canvas, doc):
+            canvas.saveState()
+            page_width, page_height = A4
+            canvas.setFillColor(colors.HexColor(page_background))
+            canvas.rect(0, 0, page_width, page_height, fill=1, stroke=0)
+            canvas.setStrokeColor(colors.HexColor(header_border))
+            canvas.setLineWidth(1.5)
+            canvas.rect(8 * mm, 8 * mm, page_width - 16 * mm, page_height - 16 * mm, fill=0, stroke=1)
+            canvas.restoreState()
         try:
-            document = SimpleDocTemplate(file_path, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm, topMargin=18 * mm, bottomMargin=18 * mm)
-            styles = getSampleStyleSheet()
-            content = [Paragraph("Test Report", styles["Title"]), Spacer(1, 6 * mm)]
-            content.append(Paragraph(f"<b>Device:</b> {device_name}", styles["Normal"]))
-            content.append(Paragraph(f"<b>Date:</b> {self._format_timestamp(report_data.get('created_at', ''))}", styles["Normal"]))
-            content.append(Spacer(1, 5 * mm))
-            graph_values = report_data.get("graph_values", [])
-            
-            for section, value in report_data.items():
-                if section in ("report_id", "device_name", "created_at", "graph_values", "sample_period"):
-                    continue
-                content.append(Paragraph(section.replace("_", " ").title(), styles["Heading2"]))
-                if isinstance(value, (dict, list)):
-                    rows = [["Field", "Value"]]
-                    entries = value.items() if isinstance(value, dict) else enumerate(value, start=1)
-                    for key, item in entries:
-                        display_value = json.dumps(item, ensure_ascii=False) if isinstance(item, (dict, list)) else str(item)
-                        rows.append([str(key), display_value])
-                    table = Table(rows, colWidths=[55 * mm, 110 * mm], repeatRows=1)
-                    table.setStyle(TableStyle([
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.black),
-                        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                    ]))
-                    content.append(table)
-                else:
-                    content.append(Paragraph(str(value), styles["Normal"]))
-                content.append(Spacer(1, 4 * mm))
-            if graph_values:
-                from io import BytesIO
-                import matplotlib.pyplot as plt
-                graph_buffer = BytesIO()
-                figure, axis = plt.subplots(figsize=(7, 3.5))
-                sample_period = report_data.get("sample_period") or 1
-                time_values = [index * sample_period for index in range(len(graph_values))]
-                axis.plot(time_values, graph_values)
-                axis.set_title("Test Graph")
-                axis.set_xlabel("Time")
-                axis.set_ylabel("Pressure")
-                axis.grid(True)
-                figure.tight_layout()
-                figure.savefig(graph_buffer, format="png", dpi=200)
-                plt.close(figure)
-                graph_buffer.seek(0)
-                content.append(Image(graph_buffer, width=170 * mm, height=85 * mm))
-                content.append(Spacer(1, 5 * mm))
-            document.build(content)
-        except (OSError, ValueError, TypeError) as error:
+            document.build(story, onFirstPage=draw_page, onLaterPages=draw_page)
+        except (OSError, ValueError, TypeError, RuntimeError) as error:
             QMessageBox.critical(self, "Export Failed", f"Could not export the PDF:\n{error}")
             return
+        QMessageBox.information(self, "Export Complete", "The report was exported successfully.")

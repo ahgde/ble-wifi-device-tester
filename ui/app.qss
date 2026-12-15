@@ -73,6 +73,13 @@ QLabel {
     border-radius: 0px;
 }
 
+QLabel#mainLabel {
+    font-size: 20px;
+    color: #103A40;
+    background-color: transparent;
+    border-radius: 0px;
+}
+
 QLabel#panelTitleLabel {
     color: #CFF6FA;
     background-color: transparent;
@@ -92,7 +99,7 @@ QLabel#panelStatusLabel {
 QPushButton {
     color: #103A40;
     padding: 8px 14px;
-    border-radius: 6px;
+    border-radius: 2px;
     border: 2px solid #2B656B;
     background-color: #46C4D2;
 }
@@ -164,7 +171,7 @@ QLineEdit {
     background-color: #CFF6FA;
     color: #103A40;
     padding: 6px;
-    border-radius: 4px;
+    border-radius: 2px;
     border: 2px solid #2B656B;
 }
 
@@ -424,7 +431,7 @@ QLabel#deviceInfoLabel {
 QPushButton#disconnectSelectedDeviceButton[text="Disconnect"] {
     padding: 10px 12px;
     border: 2px solid #45030a;
-    border-radius: 6px;
+    border-radius: 2px;
     background-color: #ed8888;
     color: #4A1A20;
     font-size: 12px;
@@ -456,7 +463,7 @@ QPushButton#transportBadge {
     min-height: 26px;
     padding: 8px 14px;
     border: 2px solid #2B656B;
-    border-radius: 6px;
+    border-radius: 2px;
     font-size: 11px;
 }
 
@@ -479,7 +486,7 @@ QPushButton#sessionStateBadge {
     min-height: 24px;
     padding: 8px 14px;
     border: 2px solid #2B656B;
-    border-radius: 6px;
+    border-radius: 2px;
     font-size: 11px;
 }
 
@@ -725,13 +732,13 @@ QLabel#graphSampleCountLabel {
     font-size: 11px;
 }
 
-QWidget#pressureGraph {
+QWidget#valueGraph {
     background-color: #163C41;
     border: 2px solid #2B656B;
     border-radius: 0px;
 }
 
-QWidget#pressureGraph[selected="true"] {
+QWidget#valueGraph[selected="true"] {
     border: 3px solid #2B656B;
 }
 
@@ -781,6 +788,80 @@ QPushButton#clearSignatureButton:disabled {
     color: #808080;
 }
 
+QToolButton#reportOptionsButton {
+    padding: 0px;
+    margin: 0px;
+    border: 1px solid #2B656B;
+    border-radius: 0px;
+    background-color: #46C4D2;
+    color: #103A40;
+    font-size: 22px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 28px;
+    max-height: 28px;
+    width: 24px;
+    height: 28px;
+}
+
+QToolButton#reportOptionsButton:hover {
+    background-color: #39B4C2;
+}
+
+QToolButton#reportOptionsButton:pressed {
+    background-color: #3A939D;
+}
+
+QToolButton#reportOptionsButton::menu-indicator {
+    image: none;
+}
+
+/* ============================================================
+   REPORT OPTIONS MENU
+   ============================================================ */
+
+/* ============================================================
+   REPORT OPTIONS MENU
+   ============================================================ */
+
+QMenu#reportOptionsMenu {
+    background-color: #A9EEF4;
+    color: #103A40;
+    border: 2px solid #2B656B;
+    padding: 2px;
+}
+
+QMenu#reportOptionsMenu::item {
+    background-color: #A9EEF4;
+    color: #103A40;
+    border: 1px solid #2B656B;
+    padding: 6px 18px;
+    margin: 2px;
+}
+
+QMenu#reportOptionsMenu::item:selected {
+    background-color: #39B4C2;
+    color: #103A40;
+    border: 1px solid #2B656B;
+}
+
+QMenu#reportOptionsMenu::item:pressed {
+    background-color: #3A939D;
+    color: #103A40;
+    border: 1px solid #163C41;
+}
+
+QMenu#reportOptionsMenu::item:disabled {
+    background-color: #93D8E0;
+    color: #517F83;
+    border: 1px solid #73B3B9;
+}
+
+QMenu#reportOptionsMenu::separator {
+    height: 1px;
+    background-color: #2B656B;
+    margin: 3px 5px;
+}
 
 /* ============================================================
    RESULT / STATUS LABELS
@@ -816,7 +897,7 @@ QLabel[error="true"] {
 QPushButton#disconnectSelectedDeviceButton[text="Remove Device"] {
     padding: 10px 12px;
     border: 2px solid #4A1A20;
-    border-radius: 6px;
+    border-radius: 2px;
     background-color: #e25757;
     color: #4A1A20;
     font-size: 12px;
@@ -932,3 +1013,193 @@ QPushButton#filterFailButton:disabled {
     border-color: #B8C0C0;
 }
 
+/* ============================================================
+   CONFIGURATION TOGGLE
+   disabled="true" means unknown; it is not Qt-disabled.
+   ============================================================ */
+
+QPushButton#toggleConfigurationButton[disabled="true"] {
+    background-color: #93D8E0;
+    border: 2px solid #73B3B9;
+    color: #517F83;
+}
+
+QPushButton#toggleConfigurationButton[disabled="true"]:hover {
+    background-color: #93D8E0;
+    border: 2px solid #2B656B;
+}
+
+QPushButton#toggleConfigurationButton[disabled="true"]:pressed {
+    background-color: #3A939D;
+    border: 2px solid #2B656B;
+    color: #103A40;
+}
+
+/* Known state: use the generic QPushButton palette */
+
+QPushButton#toggleConfigurationButton[disabled="false"] {
+    background-color: #46C4D2;
+    border: 2px solid #2B656B;
+    color: #103A40;
+}
+
+QPushButton#toggleConfigurationButton[disabled="false"]:hover {
+    background-color: #39B4C2;
+}
+
+QPushButton#toggleConfigurationButton[disabled="false"]:pressed {
+    background-color: #3A939D;
+}
+
+/* ============================================================
+   LOGGER
+   ============================================================ */
+
+QTextEdit#log {
+    background-color: #130826;
+    color: #c1b0ff;
+    border: none;
+    padding: 8px;
+    selection-background-color: #49356b;
+    selection-color: #ffffff;
+}
+
+/* Log Window */
+
+QDialog#logWindow {
+    background-color: #202124;
+    color: #c1b0ff;
+}
+
+QDialog#logWindow QWidget#logFilterWidget {
+    background-color: #202124;
+    color: #c1b0ff;
+}
+
+QDialog#logWindow QScrollArea#logFilterScroll {
+    background-color: #202124;
+    border: 1px solid #5f6368;
+    border-radius: 4px;
+}
+
+QDialog#logWindow QScrollArea#logFilterScroll QWidget {
+    background-color: #202124;
+    color: #c1b0ff;
+}
+
+QDialog#logWindow QTextEdit#logOutput {
+    background-color: #171717;
+    color: #c1b0ff;
+    border: none;
+    selection-background-color: #5f6368;
+    selection-color: #ffffff;
+}
+
+QDialog#logWindow QCheckBox {
+    color: #c1b0ff;
+    background-color: transparent;
+    spacing: 6px;
+}
+
+QDialog#logWindow QCheckBox::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #5f6368;
+    border-radius: 3px;
+    background-color: #292a2d;
+}
+
+QDialog#logWindow QCheckBox::indicator:checked {
+    background-color: #c1b0ff;
+    border: 1px solid #7fa5fd;
+}
+
+QDialog#logWindow QPushButton#filterButton,
+QDialog#logWindow QPushButton#saveFilteredLogsButton {
+    color: #c1b0ff;
+    background-color: #303134;
+    border: 1px solid #5f6368;
+    padding: 6px 12px;
+}
+
+QDialog#logWindow QPushButton#filterButton:hover,
+QDialog#logWindow QPushButton#saveFilteredLogsButton:hover {
+    background-color: #5f6368;
+}
+
+QDialog#logWindow QPushButton#filterButton:pressed,
+QDialog#logWindow QPushButton#saveFilteredLogsButton:pressed {
+    background-color: #202124;
+}
+
+QDialog#logWindow QMenu#classificationFilterMenu {
+    background-color: #292a2d;
+    color: #c1b0ff;
+    border: 1px solid #5f6368;
+    padding: 4px;
+}
+
+QDialog#logWindow QMenu#classificationFilterMenu::item {
+    padding: 6px 28px 6px 24px;
+    background-color: transparent;
+    color: #c1b0ff;
+}
+
+QDialog#logWindow QMenu#classificationFilterMenu::item:selected {
+    background-color: #5f6368;
+    color: #c1b0ff;
+}
+
+QDialog#logWindow QMenu#classificationFilterMenu::indicator {
+    width: 14px;
+    height: 14px;
+    left: 6px;
+}
+
+QDialog#logWindow QMenu#classificationFilterMenu::indicator:checked {
+    background-color: #c1b0ff;
+    border: 1px solid #7fa5fd;
+}
+
+QDialog#logWindow QLineEdit {
+    background-color: #292a2d;
+    color: #c1b0ff;
+    border: 1px solid #5f6368;
+    border-radius: 0px;
+    padding: 6px 8px;
+    selection-background-color: #5f6368;
+    selection-color: #c1b0ff;
+}
+
+QDialog#logWindow QLineEdit:focus {
+    border: 1px solid #7fa5fd;
+}
+
+QDialog#logWindow QLineEdit:disabled {
+    background-color: #202124;
+    color: #7a7d80;
+    border: 1px solid #5f6368;
+}
+
+/* Log Window — consistent buttons */
+QDialog#logWindow QPushButton {
+    color: #c1b0ff;
+    background-color: #303134;
+    border: 1px solid #5f6368;
+    border-radius: 0px;
+    padding: 6px 12px;
+}
+
+QDialog#logWindow QPushButton:hover {
+    background-color: #5f6368;
+}
+
+QDialog#logWindow QPushButton:pressed {
+    background-color: #202124;
+}
+
+QDialog#logWindow QPushButton:disabled {
+    background-color: #202124;
+    color: #7a7d80;
+    border: 1px solid #5f6368;
+}

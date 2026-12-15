@@ -3,34 +3,39 @@ import asyncio
 from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QApplication
 from PySide6.QtGui import QCloseEvent
 
+from app_paths import APP_NAME
 from api.session_manager import DeviceSessionManager
+from api.logger import setup_logger
 from ui.pages.device_page import DevicePage
 from ui.pages.reports_page import ReportsPage
 from ui.pages.device_tabs import DeviceTabs
 from ui.windows.ble_scanner import BLEScannerWidget
 from ui.windows.ws_scanner import WSScannerWidget
 from ui.windows.reports_window import ReportsWindow
+from ui.windows.log_window import LogWindow
 from api.report_database import ReportDatabase
-
-SHUTDOWN_TIMEOUT_SECONDS = 5
-
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("DEVICE Tester")
+        self.setWindowTitle(APP_NAME)
         self.resize(1200, 700)
         self._closing = False
         self._shutdown_task = None
 
+
+        self.log_window = LogWindow(self)
+        self.log_emitter = setup_logger()
+        self.log_window.set_emitter(self.log_emitter)
         self.session_manager = DeviceSessionManager()
         self.report_database = ReportDatabase()
         self.ble_scanner_window = BLEScannerWidget()
         self.wss_scanner_window = WSScannerWidget()
         self.device_page = DevicePage(session_manager=self.session_manager, ble_scanner_window=self.ble_scanner_window, wss_scanner_window=self.wss_scanner_window)
         self.reports_window = ReportsWindow(self.report_database)
-        self.reports_page = ReportsPage(self.reports_window)
+        self.reports_page = ReportsPage(self.reports_window, self.log_window)
         self.device_tabs = DeviceTabs(self.device_page)
+
         self.device_page.setObjectName("devicePage")
         central_widget = QWidget()
         central_layout = QHBoxLayout(central_widget)
@@ -111,44 +116,20 @@ class MainWindow(QMainWindow):
 
     async def _shutdown(self):
         try:
-            try:
-                await asyncio.wait_for(
-                    asyncio.gather(
-                        self.ble_scanner_window.stop_scan(),
-                        self.wss_scanner_window.stop_scan(),
-                    ),
-                    timeout=SHUTDOWN_TIMEOUT_SECONDS,
-                )
-            except asyncio.TimeoutError:
-                print("Timed out stopping device scans during application shutdown.")
-            except Exception as error:
-                print(f"Error stopping device scans: {error}")
-
             for window in QApplication.topLevelWidgets():
                 if window is not self:
                     window.close()
-
             sessions = list(self.session_manager.get_sessions())
-            results = await asyncio.gather(
-                *(
-                    asyncio.wait_for(
-                        session.close(),
-                        timeout=SHUTDOWN_TIMEOUT_SECONDS,
-                    )
-                    for session in sessions
-                ),
-                return_exceptions=True,
-            )
-            for session, result in zip(sessions, results):
-                if isinstance(result, asyncio.TimeoutError):
-                    print(f"Timed out closing session {session.session_id}.")
-                elif isinstance(result, Exception):
-                    print(f"Error closing session {session.session_id}: {result}")
+            for session in sessions:
+                try:
+                    await session.close()
+                except Exception as error:
+                    pass
+            self._closing = True
+            self.close()
         except asyncio.CancelledError:
-            raise
+            pass
         except Exception as error:
-            print(f"Error during application shutdown: {error}")
-        finally:
             self._closing = True
             self.close()
             

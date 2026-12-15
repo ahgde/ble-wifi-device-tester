@@ -10,5 +10,5 @@ async def connect(address, on_disconnect=None):
             on_disconnect(address)
     client = BleakClient(address, disconnected_callback=on_disconnected)
     await client.connect()
-    results = await handle_known(client)
+    results = {}
     return client, results

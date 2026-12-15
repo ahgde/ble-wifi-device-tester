@@ -19,9 +19,6 @@ Thumbs.db
 # Logs
 *.log
 
-# Local databases
-*.db
-
 # Environment / secrets
 .env
 *.env
@@ -42,3 +39,26 @@ dist/
 # Temporary files
 *.tmp
 *.bak
+
+# Test Server
+dummy.py
+
+# Runtime data and databases
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated installers
+installer/
+*.exe
+*.msi
+*.msix
+
+# Temporary directories
+temp/
+tmp/
+logs/
+
+# Additional OS files
+desktop.ini
